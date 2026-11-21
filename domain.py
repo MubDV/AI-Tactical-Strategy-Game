@@ -194,32 +194,3 @@ class Action:
 class GameResult:
     winner: Optional[Side]   # None means a draw
     reason: Reason
-
-
-# ---------------------------------------------------------------------------
-# Quick self-check. Run this file directly:  python domain.py
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    p = Position(3, 1)
-    print("neighbors of (3,1):", p.neighbors())
-    print("step North from (0,0) is on board?", Position(0, 0).step(Direction.N).in_bounds())
-    print("distance (0,0) to (3,4):", Position(0, 0).manhattan(Position(3, 4)))
-
-    tank = Unit("H1", Side.HUMAN, UnitType.TANK, Position(3, 1), 12)
-    hurt = tank.with_hp(7)
-    print("old hp:", tank.hp, "| new hp:", hurt.hp)      # 12 and 7
-
-    try:
-        tank.hp = 1                                       # frozen: this must fail
-    except Exception as error:
-        print("cannot edit a frozen unit:", type(error).__name__)
-
-    try:
-        Unit("H2", Side.HUMAN, UnitType.SNIPER, Position(9, 9), 5)
-    except ValueError as error:
-        print("bad unit rejected:", error)
-
-    print(Action.move("H1", Position(3, 2)))
-    print(Action.pass_turn())
-    print(GameResult(Side.HUMAN, Reason.POINTS))
