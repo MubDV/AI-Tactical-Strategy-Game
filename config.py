@@ -129,32 +129,3 @@ PROFILES: dict[UnitType, UnitProfile] = {
     UnitType.MINER: UnitProfile(
         max_hp=7, move_range=1, damage=3, attack_range=1),
 }
-
-
-# ---------------------------------------------------------------------------
-# Quick self-check. Run this file directly:  python config.py
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    config = GameConfig()
-    config.validate()
-    print("default layout is valid")
-
-    print("Tank profile:", PROFILES[UnitType.TANK])
-    print("Sniper bands:", PROFILES[UnitType.SNIPER].damage_bands)
-    print("Bomber airstrike:", PROFILES[UnitType.BOMBER].airstrike_range,
-          "range,", PROFILES[UnitType.BOMBER].airstrike_damage, "damage")
-
-    short = GameConfig(PLY_LIMIT=10)              # override for a short test match
-    print("override works:", short.PLY_LIMIT, "(default is", config.PLY_LIMIT, ")")
-
-    try:
-        config.PLY_LIMIT = 5                      # frozen: this must fail
-    except Exception as error:
-        print("cannot edit the config:", type(error).__name__)
-
-    broken = GameConfig(WALLS=(Position(2, 2), Position(2, 5), Position(5, 2)))
-    try:
-        broken.validate()                         # one wall missing: not symmetric
-    except ValueError as error:
-        print("bad layout rejected:", error)
