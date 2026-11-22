@@ -12,8 +12,9 @@ from . import constants as K
 from . import font
 from .art import Art, team_palette
 from .gfx import mix, new_surface, shade
-from .stub import (ATTACK_TEXT, BASES, HOLD_ACTIONS, MAX_HP, MOVE, NAMES, PLY_LIMIT, WIN_POINTS, Direction,
-                   GameState, Side, Terrain, Unit, UnitType, is_base, terrain_at)
+from tactical_game.domain import Direction, Side, Terrain, UnitType, Unit
+from tactical_game.state import GameState
+from .gamedata import (ATTACK_TEXT, BASES, HOLD_ACTIONS, MAX_HP, MOVE, NAMES, PLY_LIMIT, WIN_POINTS, is_base, terrain_at)
 from .view import View
 
 DIM = K.TEXT_DIM
@@ -116,7 +117,7 @@ class Hud:
         self._score_block(dst, 346, Side.AI, state)
         # action counter and gear
         self.text(dst, "ACTION", 600, 4, DIM, anchor="topright")
-        self.text(dst, f"{state.action_no} / {PLY_LIMIT}", 600, 14, TXT, anchor="topright")
+        self.text(dst, f"{state.ply} / {PLY_LIMIT}", 600, 14, TXT, anchor="topright")
         self._gear(dst, 620, 14, now)
 
     def _score_block(self, dst, x, side: Side, state: GameState):
@@ -132,7 +133,7 @@ class Hud:
             if k < pts:
                 pygame.draw.rect(dst, P["light"], (x + 14 + k * 6, 16, 5, 1))
         # capture pips: this side is trying to capture the other base
-        hold, done = state.hold[i], state.captured[i]
+        hold, done = state.capture_progress[i], state.base_captured[i]
         px = x + 80
         self.text(dst, "CAP", px, 4, DIM)
         for k in range(HOLD_ACTIONS):
@@ -157,7 +158,7 @@ class Hud:
         return [pygame.Rect(x, y + i * (bh + 4), w, bh) for i in range(3)]
 
     def left_column(self, dst, state: GameState, view: View, mouse, now: float):
-        humans = sorted(state.units_of(Side.HUMAN), key=lambda u: u.id)
+        humans = sorted(state.living_units(Side.HUMAN), key=lambda u: u.id)
         for i, rect in enumerate(self.unit_button_rects()):
             u = humans[i] if i < len(humans) else None
             self._unit_button(dst, rect, u, i, view, mouse, now)
@@ -200,14 +201,14 @@ class Hud:
         plate = pygame.Rect(rect.x + 5, rect.y + 6, 34, 34)
         pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
         pygame.draw.rect(dst, P["deep"], plate, 1, border_radius=3)
-        icon = self.art.icon(u.type, u.side, 30)
+        icon = self.art.icon(u.unit_type, u.side, 30)
         dst.blit(icon, (plate.x + 2, plate.y + 2 + (1 if sel and int(now * 3) % 2 else 0)))
         # text
-        self.text(dst, NAMES[u.type].upper(), rect.x + 44, rect.y + 6, (255, 255, 255) if sel else TXT)
-        mx = MAX_HP[u.type]
+        self.text(dst, NAMES[u.unit_type].upper(), rect.x + 44, rect.y + 6, (255, 255, 255) if sel else TXT)
+        mx = MAX_HP[u.unit_type]
         self.text(dst, f"HP {u.hp}/{mx}", rect.x + 44, rect.y + 17, DIM)
         self.bar(dst, rect.x + 44, rect.y + 29, 68, 5, u.hp / mx)
-        self.text(dst, f"MOVE {MOVE[u.type]}", rect.x + 44, rect.y + 39, DIM)
+        self.text(dst, f"MOVE {MOVE[u.unit_type]}", rect.x + 44, rect.y + 39, DIM)
         # key hint
         self.text(dst, str(index + 1), rect.right - 7, rect.y + 5, (92, 108, 150), anchor="topright")
 
@@ -223,7 +224,7 @@ class Hud:
             u = state.unit_at(view.hover)
             if u:
                 return u
-        return state.unit_by_id(view.selected) if view.selected else None
+        return state.unit(view.selected) if view.selected else None
 
     def _unit_card(self, dst, rect, u: Optional[Unit], state: GameState):
         x, y, w, h = rect
@@ -239,22 +240,22 @@ class Hud:
         plate = pygame.Rect(x + 6, y + 18, 34, 34)
         pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
         pygame.draw.rect(dst, P["deep"], plate, 1, border_radius=3)
-        dst.blit(self.art.icon(u.type, u.side, 30), (plate.x + 2, plate.y + 2))
-        self.text(dst, NAMES[u.type].upper(), x + 46, y + 20, (255, 255, 255))
-        mx = MAX_HP[u.type]
+        dst.blit(self.art.icon(u.unit_type, u.side, 30), (plate.x + 2, plate.y + 2))
+        self.text(dst, NAMES[u.unit_type].upper(), x + 46, y + 20, (255, 255, 255))
+        mx = MAX_HP[u.unit_type]
         self.text(dst, f"HP {u.hp}/{mx}", x + 46, y + 31, TXT)
         self.bar(dst, x + 46, y + 42, 66, 5, u.hp / mx)
-        self.text(dst, f"MOVE {MOVE[u.type]}", x + 6, y + 56, TXT)
+        self.text(dst, f"MOVE {MOVE[u.unit_type]}", x + 6, y + 56, TXT)
         extra = ""
-        if u.type == UnitType.TANK:
+        if u.unit_type == UnitType.TANK:
             arrow = {Direction.N: "N", Direction.E: "E", Direction.S: "S", Direction.W: "W"}[u.facing]
             self.text(dst, f"FACING {arrow}", x + w - 6, y + 56, K.ACCENT, anchor="topright")
-        elif u.type == UnitType.BOMBER:
+        elif u.unit_type == UnitType.BOMBER:
             used = state.airstrike_used[0 if u.side == Side.HUMAN else 1]
             self.text(dst, "STRIKE USED" if used else "STRIKE READY", x + w - 6, y + 56,
                       (150, 150, 160) if used else K.ACCENT, anchor="topright")
         pygame.draw.line(dst, K.PANEL_EDGE_DIM, (x + 6, y + 67), (x + w - 7, y + 67))
-        for i, line in enumerate(font.wrap(ATTACK_TEXT[u.type], w - 14)[:5]):
+        for i, line in enumerate(font.wrap(ATTACK_TEXT[u.unit_type], w - 14)[:5]):
             self.text(dst, line, x + 7, y + 71 + i * 9, DIM)
 
     def _terrain_card(self, dst, rect, view: View):
@@ -306,9 +307,9 @@ class Hud:
 
     def buttons(self, state: GameState, view: View) -> List[Button]:
         x, y, w, h = K.RECT_BUTTONS
-        sel = state.unit_by_id(view.selected) if view.selected else None
+        sel = state.unit(view.selected) if view.selected else None
         defs = []
-        if sel is not None and sel.type == UnitType.BOMBER and not state.airstrike_used[0]:
+        if sel is not None and sel.unit_type == UnitType.BOMBER and not state.airstrike_used[0]:
             defs.append(("airstrike", "AIRSTRIKE", "A", True))
         defs.append(("view", "DIAMOND VIEW" if self.front_view else "FRONT VIEW", "V", self.can_change_view))
         defs.append(("restart", "RESTART", "R", True))
@@ -338,7 +339,7 @@ class Hud:
     def hint_line(self, dst):
         dim = (88, 104, 146)
         self.text(dst, "CLICK select / move    RIGHT-CLICK or ESC cancel    1-3 pick unit", 320, 336, dim, anchor="midtop", shadow=False)
-        self.text(dst, "R reset    D demo state    V change view    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=False)
+        self.text(dst, "R reset    V change view    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=False)
 
     def debug_overlay(self, dst, lines):
         w = max(font.text_width(l) for l in lines) + 8

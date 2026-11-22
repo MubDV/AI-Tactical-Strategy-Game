@@ -15,7 +15,7 @@ from . import art_terrain as T
 from . import constants as K
 from .camera import Camera, smoothstep
 from .gfx import hash01, new_surface, shade
-from .stub import BOARD_N
+from .gamedata import BOARD_N
 
 try:
     import numpy as np

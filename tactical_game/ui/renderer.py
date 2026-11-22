@@ -22,7 +22,9 @@ from .art import Art, team_palette
 from .camera import smoothstep
 from .gfx import new_surface, shade
 from .projection import depth_key, grid_to_screen, tile_polygon
-from .stub import BASES, BOARD_N, COVER, MAX_HP, WALLS, GameState, Side, Terrain, Unit, UnitType, terrain_at
+from tactical_game.domain import Side, Terrain, Unit, UnitType
+from tactical_game.state import GameState
+from .gamedata import BASES, BOARD_N, COVER, MAX_HP, WALLS, cell_of, facing_index, terrain_at
 from .view import View
 
 HP_BAR_TOP = {UnitType.TANK: 36, UnitType.SNIPER: 40, UnitType.SCOUT: 40, UnitType.MINER: 40, UnitType.BOMBER: 46}
@@ -132,7 +134,7 @@ class BoardRenderer:
         """An arrow on the tile edge in the Tank's facing direction (drawn flat on the ground)."""
         Pal = team_palette(side)
         cam = self.cam
-        fe, fs = {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[int(facing)]
+        fe, fs = {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[facing_index(facing)]
         pe, ps = -fs, fe
         r0, c0 = pos
 
@@ -174,19 +176,19 @@ class BoardRenderer:
         cxf, cyf = grid_to_screen(*pos)
         cx, cy = int(round(cxf)), int(round(cyf))
         ri, rt = self._ratios(*pos)
-        iso = art.unit(u.type, u.side, u.facing)
-        top = art.unit_top(u.type, u.side, u.facing)
+        iso = art.unit(u.unit_type, u.side, u.facing)
+        top = art.unit_top(u.unit_type, u.side, u.facing)
         phase = (sum(map(ord, u.id)) % 7) * 0.9
         bob = 0
-        if u.type == UnitType.BOMBER:
+        if u.unit_type == UnitType.BOMBER:
             bob = int(round(math.sin(now * 3.0 + phase) * 1.4 * ri))
-        elif u.type != UnitType.TANK and math.sin(now * 2.4 + phase) > 0.55:
+        elif u.unit_type != UnitType.TANK and math.sin(now * 2.4 + phase) > 0.55:
             bob = -1
         # ground: shadow, marker, tank facing arrow
-        sh = self._shadow(u.type, 70 if u.type != UnitType.BOMBER else 50, ri)
+        sh = self._shadow(u.unit_type, 70 if u.unit_type != UnitType.BOMBER else 50, ri)
         dst.blit(sh, (cx - sh.get_width() // 2, cy - sh.get_height() // 2 + int(round(3 * ri))))
         self._marker(dst, u.side, pos, selected)
-        if u.type == UnitType.TANK:
+        if u.unit_type == UnitType.TANK:
             self.facing_arrow(dst, pos, u.facing, u.side)
         layer, ox, oy = dst, 0, 0
         if alpha < 255:
@@ -208,7 +210,7 @@ class BoardRenderer:
                 mask = pygame.mask.from_surface(spr, 100).to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
                 layer.blit(mask, (px_, py_))
             main = spr
-        if u.type == UnitType.BOMBER:
+        if u.unit_type == UnitType.BOMBER:
             flip = -1 if u.side == Side.AI else 1
             lift = (AU.HELI_LIFT + 12) * ri
             if self.w_sprite < 0.5:
@@ -225,13 +227,13 @@ class BoardRenderer:
         return cx, cy, ri
 
     def _bar_offset(self, u: Unit, ri: float) -> float:
-        return _lerp(HP_BAR_TOP[u.type] * ri, HP_BAR_TOP_FRONT[u.type], self.w_sprite)
+        return _lerp(HP_BAR_TOP[u.unit_type] * ri, HP_BAR_TOP_FRONT[u.unit_type], self.w_sprite)
 
     def draw_hp_bar(self, dst, u: Unit, cx: int, cy: int, ri: float, hovered: bool, now: float, rise=0.0):
         top = int(cy - self._bar_offset(u, ri) - int(rise))
         w, h = int(round(22 - 4 * self.w_sprite)), int(round(5 - self.w_sprite))
         x = cx - w // 2
-        frac = max(0.0, min(1.0, u.hp / MAX_HP[u.type]))
+        frac = max(0.0, min(1.0, u.hp / MAX_HP[u.unit_type]))
         Pal = team_palette(u.side)
         pygame.draw.rect(dst, (8, 10, 20), (x - 1, top - 1, w + 2, h + 2))
         pygame.draw.rect(dst, (38, 44, 66), (x, top, w, h))
@@ -242,12 +244,12 @@ class BoardRenderer:
             pygame.draw.rect(dst, (255, 255, 255), (x, top, fill, 1))
             pygame.draw.rect(dst, tuple(int(v * 0.6) for v in col), (x, top + h - 1, fill, 1))
         pygame.draw.rect(dst, Pal["main"], (x - 3, top - 1, 2, h + 2))        # team tick
-        for i in range(1, MAX_HP[u.type]):                                      # one divider per HP point
-            dx = int(round(w * i / MAX_HP[u.type]))
-            if 0 < dx < w and MAX_HP[u.type] <= 12:
+        for i in range(1, MAX_HP[u.unit_type]):                                      # one divider per HP point
+            dx = int(round(w * i / MAX_HP[u.unit_type]))
+            if 0 < dx < w and MAX_HP[u.unit_type] <= 12:
                 pygame.draw.line(dst, (8, 10, 20), (x + dx, top), (x + dx, top + h - 1), 1)
         if hovered:
-            font.draw(dst, f"{u.hp}/{MAX_HP[u.type]}", (cx, top - 9), (255, 255, 255), shadow=(0, 0, 0), anchor="midtop")
+            font.draw(dst, f"{u.hp}/{MAX_HP[u.unit_type]}", (cx, top - 9), (255, 255, 255), shadow=(0, 0, 0), anchor="midtop")
 
     # ---------------------------------------------------------------- props
     def _blit_prop(self, dst, iso, top, cx, cy, ri, rt, alpha=255):
@@ -314,9 +316,9 @@ class BoardRenderer:
                 self._tile_fx(dst, cell, K.HL_BURROW, 96, 235, int(185 + 70 * pulse))
             for cell in opts.attacks:
                 self._tile_fx(dst, cell, K.HL_ATTACK, 104, 235, int(200 + 55 * pulse))
-        sel_unit = state.unit_by_id(view.selected) if view.selected else None
+        sel_unit = state.unit(view.selected) if view.selected else None
         if sel_unit:
-            self._tile_fx(dst, sel_unit.pos, K.HL_SELECT, 46, 255, int(210 + 45 * pulse), rim=3)
+            self._tile_fx(dst, cell_of(sel_unit.pos), K.HL_SELECT, 46, 255, int(210 + 45 * pulse), rim=3)
         if hover is not None:
             self._tile_fx(dst, hover, K.HL_HOVER, 34, 200, 230)
 
@@ -349,11 +351,11 @@ class BoardRenderer:
                                   self._blit_prop(dst, art.bush, None, X, Y, ri, ri)))
 
         for u in state.units:
-            pos = view.slides[u.id].position(now) if u.id in view.slides else (float(u.pos[0]), float(u.pos[1]))
+            pos = view.slides[u.id].position(now) if u.id in view.slides else (float(u.pos.row), float(u.pos.col))
             items.append((depth_key(*pos) + (1,), lambda u=u, p=pos: self._draw_unit_full(dst, u, p, now, view, state)))
         for g in view.ghosts:
             k = (now - g.t0) / g.life
-            p = (float(g.unit.pos[0]), float(g.unit.pos[1]))
+            p = (float(g.unit.pos.row), float(g.unit.pos.col))
             items.append((depth_key(*p) + (1,),
                           lambda g=g, k=k, p=p: self.draw_unit(dst, g.unit, p, now, view, alpha=int(255 * (1 - k)), rise=6 * k)))
         items.sort(key=lambda it: it[0])
@@ -380,10 +382,10 @@ class BoardRenderer:
         """Target alpha per tall prop cell, eased over time so props fade smoothly instead of popping."""
         interest = []                                          # (depth, screen rect) of things the player must see
         for u in state.units:
-            pos = view.slides[u.id].position(now) if u.id in view.slides else (float(u.pos[0]), float(u.pos[1]))
+            pos = view.slides[u.id].position(now) if u.id in view.slides else (float(u.pos.row), float(u.pos.col))
             cx, cy = grid_to_screen(*pos)
             r, _ = self._ratios(*pos)
-            if u.type == UnitType.BOMBER:
+            if u.unit_type == UnitType.BOMBER:
                 rect = pygame.Rect(int(cx - 22 * r), int(cy - 56 * r), int(44 * r), int(66 * r))
             else:
                 rect = pygame.Rect(int(cx - 14 * r), int(cy - 46 * r), int(28 * r), int(56 * r))
@@ -420,7 +422,7 @@ class BoardRenderer:
     # ---------------------------------------------------------------- unit overlays
     def _draw_unit_full(self, dst, u, pos, now, view, state):
         sel = (view.selected == u.id)
-        hov = (view.hover is not None and view.hover == u.pos and u.id not in view.slides)
+        hov = (view.hover is not None and view.hover == cell_of(u.pos) and u.id not in view.slides)
         cx, cy, ri = self.draw_unit(dst, u, pos, now, view, selected=sel, hovered=hov)
         self.draw_hp_bar(dst, u, cx, cy, ri, hov or sel, now)
         if sel:
@@ -445,8 +447,8 @@ class BoardRenderer:
         for i, side in enumerate((Side.HUMAN, Side.AI)):
             base = BASES[side]
             holder = Side.AI if side == Side.HUMAN else Side.HUMAN          # who is trying to capture this base
-            hold = state.hold[0 if holder == Side.HUMAN else 1]
-            done = state.captured[0 if holder == Side.HUMAN else 1]
+            hold = state.capture_progress[0 if holder == Side.HUMAN else 1]
+            done = state.base_captured[0 if holder == Side.HUMAN else 1]
             cx, cy = grid_to_screen(*base)
             r, _ = self._ratios(*base)
             Pal = team_palette(holder)

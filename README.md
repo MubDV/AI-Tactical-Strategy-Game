@@ -1,20 +1,20 @@
-# Tactical Strategy Game: UI starter (milestones M1 to M3, plus an M4 preview)
+# Tactical Strategy Game: UI (lineup screen and board on the real game state)
 
-Person 1's starting point: a working window, the isometric projection and picking, and the board drawn
-from a hard-coded stub state, with a polished HUD shell. All art is drawn by code, so there are no asset
+Person 1's part: a working window, the isometric projection and picking, the lineup screen, and the board
+drawn from the real `GameState` (Person 2's `domain`, `config`, `board`, `state`), with a polished HUD shell. All art is drawn by code, so there are no asset
 files to install. Everything follows Section 7 of the Team Supporting Document.
 
 ## Run it
 
 ```
 pip install -r requirements.txt      # pygame, numpy and pytest
-python -m tactical_game              # opens a 1280x720 window
-python -m tactical_game --human TSC --ai BMT --demo
+python -m tactical_game              # opens a 1280x720 window on the lineup screen
+python -m tactical_game --human TSC --ai BMT --seed 7     # skip the lineup screen
 python -m tactical_game --view front                 # start in the front view
 python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
 play.bat                             # Windows: double-click (or run it) to start the game
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
-python -m pytest -q                   # 63 tests (run from this folder)
+python -m pytest -q                   # 70 tests (run from this folder)
 ```
 
 Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).
@@ -24,11 +24,11 @@ Python 3.11 or newer, pygame 2.5 or newer.
 
 | Input | Action |
 | --- | --- |
-| Click your unit, or keys 1 to 3 | Select it; its moves (green), targets (red) and burrow landings (purple) light up |
-| Click a highlighted cell | Move, attack or burrow (demo rules, see below) |
+| Lineup screen: click cards or keys 1 to 5 | Pick 3 units (click order = spawn slot); right-click or Backspace undoes; Enter or the button starts |
+| Click your unit, or keys 1 to 3 | Select it; its reachable cells (green) light up. Targets and burrow landings come with `rules.py` |
+| Click a highlighted cell | Nothing yet: moves are made by the rules engine, which is not in the project yet |
 | Right-click, Esc, or click empty ground | Clear the selection |
 | R | Reset the position |
-| D | Toggle the mid-game demo state (damage, score, capture pips) |
 | I | Toggle integer scaling (sharp pixels) or fill-the-window scaling |
 | V or the VIEW button | Change view: the camera glides from the diamond view up to a steep front view (and back) |
 | F11 / F1 | Fullscreen / debug overlay (fps, mouse, cell) |
@@ -39,8 +39,9 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | --- | --- | --- |
 | M1 window, logical surface, letterbox, clock | `ui/app.py`, `ui/scaling.py` | `tests/test_scaling.py`: round trip for 7 window sizes, clicks on the black bars are rejected |
 | M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each diamond edge, outside points give None, painter order, N/E/S/W directions on screen |
-| M3 board from a stub state | `ui/stub.py`, `ui/renderer.py`, `ui/art*.py` | `tests/test_smoke.py`: six units in the final spawn slots, a frame draws, screenshots work |
-| M4 preview (selection and highlights) | `ui/demo_rules.py` | Highlights follow the final rules table; this file is temporary |
+| M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/art*.py` | `tests/test_smoke.py`: six units in the final spawn slots, a frame draws, screenshots work |
+| Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
+| M4 (partly) selection and highlights | `ui/match_scene.py` | Reachable cells come from `pathfinding.reachable_cells`; the UI never changes the state |
 | M6 preview (HUD shell) | `ui/hud.py` | Layout rectangles from Section 7.3 live in `ui/constants.py` |
 
 ## Files
@@ -54,8 +55,7 @@ tactical_game/
     projection.py      grid <-> screen, picking and painter order through the current camera
     ground.py          the board ground for any camera angle (warps the tile textures), soil slab, shadow
     scaling.py         letterbox viewport and window <-> logical mouse mapping
-    stub.py            TEMPORARY model: Side, UnitType, Terrain, Direction, Unit, GameState
-    demo_rules.py      TEMPORARY highlights and damage so you can click around (delete at M4)
+    gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
     art.py             caches sprites, highlights, markers
     art_terrain.py     grass, forest floor, rock floor, board slab, mountains, pines, HQ and flag
     art_units.py       five unit types x two teams (Tank has four facings), helicopter rotor
@@ -65,7 +65,9 @@ tactical_game/
     renderer.py        painter-order drawing, highlights, HP bars, floating text, props that fade when they hide something
     hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
     view.py            hover, selection, slide animation, floating text
-    app.py             window, main loop, demo interaction, screenshot mode
+    app.py             window, main loop, scene switch (lineup -> match), screenshot mode
+    lineup_scene.py    Q4: pick 3 units, seed, difficulty, start
+    match_scene.py     the board, HUD and camera on a real GameState
 tests/
 ```
 
@@ -78,12 +80,14 @@ tests/
 * The Tank draws its barrel in its facing direction and an arrow at its feet. Facing follows the final rule: a diagonal destination faces east or west by the column change.
 * The 640x360 surface is scaled with nearest neighbour; integer scale is the default so every pixel is the same size.
 
-## Next step (milestone M4): plug in the real rules
+## Next step (milestone M4): the rules engine
 
-1. Replace the imports from `ui/stub.py` by `from tactical_game.domain import ...` in `renderer.py`, `hud.py`, `art*.py`, `view.py` and `app.py`. The class and enum names already match the Supporting Document (Side, UnitType, Terrain, Direction, Unit, GameState).
-2. Delete `ui/demo_rules.py`. In `App.select`, build `Options` from `rules.legal_actions(state)` filtered to the selected unit: MOVE destinations become `moves`, ATTACK targets become `attacks`, BURROW landings become `burrows`.
-3. In `App.click_cell`, send the matching `Action` to the controller instead of editing the state, and animate the unit with the `Slide` that is already there.
-4. Keep the UI read-only: it never decides legality itself.
+The UI already runs on Person 2's `domain`, `board`, `config`, `state` and `pathfinding`. What is missing is `rules.py`:
+
+1. In `MatchScene.select`, build `Options` from `rules.legal_actions(state)` filtered to the selected unit (MOVE destinations
+   become `moves`, ATTACK targets become `attacks`, BURROW landings become `burrows`) instead of `reachable_cells`.
+2. In `MatchScene.click_cell`, send the matching `Action` to the controller (Q8) and animate the unit with the `Slide` that is already there.
+3. Keep the UI read-only: it never decides legality itself.
 
 Art can be swapped later (M9) by replacing `art_terrain.py` and `art_units.py`; the renderer only needs a `(surface, anchor)` pair per sprite.
 

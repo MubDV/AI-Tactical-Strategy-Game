@@ -13,7 +13,8 @@ from . import constants as K
 from .gfx import hash01, iso, new_surface, shade, silhouette, tile_distance
 from .ground import GroundRenderer
 from .projection import grid_to_screen
-from .stub import BASES, BOARD_N, Direction, Side, Terrain, UnitType, WALLS, terrain_at
+from tactical_game.domain import Direction, Side, Terrain, UnitType
+from .gamedata import BASES, BOARD_N, WALLS, facing_index, terrain_at
 
 Sprite = Tuple[pygame.Surface, Tuple[int, int]]
 
@@ -149,7 +150,7 @@ class Art:
 
     # ---------------------------------------------------------------- units
     def unit(self, utype: UnitType, side: Side, facing: Direction = Direction.E) -> Sprite:
-        f = int(facing) if utype == UnitType.TANK else 0
+        f = facing_index(facing) if utype == UnitType.TANK else 0
         key = (utype, side, f)
         if key not in self._units:
             P, ai = team_palette(side), side == Side.AI
@@ -167,7 +168,7 @@ class Art:
 
     def unit_outline(self, utype, side, facing, color=(255, 255, 255), thickness=1) -> pygame.Surface:
         """Ring-only silhouette (white for selected, red for friendly fire warnings)."""
-        key = (utype, side, int(facing) if utype == UnitType.TANK else 0, color, thickness)
+        key = (utype, side, facing_index(facing) if utype == UnitType.TANK else 0, color, thickness)
         if key not in self._outlines:
             from .gfx import silhouette
             surf, _ = self.unit(utype, side, facing)
@@ -187,7 +188,7 @@ class Art:
         """The front-view version of a unit's sprite, or None when the diamond-view sprite is simply scaled (standing figures)."""
         if utype not in (UnitType.TANK, UnitType.BOMBER):
             return None
-        f = int(facing) if utype == UnitType.TANK else 0
+        f = facing_index(facing) if utype == UnitType.TANK else 0
         key = (utype, side, f)
         if key not in self._top_units:
             P = team_palette(side)
@@ -242,10 +243,10 @@ class Art:
         return self._markers[key]
 
     def facing_arrow(self, facing: Direction, side: Side) -> pygame.Surface:
-        key = (int(facing), side)
+        key = (facing_index(facing), side)
         if key not in self._arrows:
             P = team_palette(side)
-            fe, fs = {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[int(facing)]
+            fe, fs = {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}[facing_index(facing)]
             pe, ps = -fs, fe
             s = new_surface(K.TW, K.TH)
             cx, cy = K.TW / 2, K.TH / 2

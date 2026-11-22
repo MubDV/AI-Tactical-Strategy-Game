@@ -2,10 +2,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from .demo_rules import Options
-from .stub import Pos, Unit
+from tactical_game.domain import Unit
+from .gamedata import Cell as Pos
+
+
+@dataclass
+class Options:
+    """What the highlights show for the selected unit. Cells are (row, col).
+
+    Built from the rules (`reachable_cells` today, `rules.legal_actions` once Person 2 pushes it).
+    The UI only draws these; it never decides what is legal.
+    """
+    moves: Dict[Pos, int] = field(default_factory=dict)      # destination -> steps
+    attacks: Set[Pos] = field(default_factory=set)
+    burrows: Set[Pos] = field(default_factory=set)
 
 
 @dataclass
