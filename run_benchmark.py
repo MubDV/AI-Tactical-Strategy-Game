@@ -7,6 +7,7 @@ import argparse
 import time
 from tactical_game.ai import benchmark
 def main() -> None:
+    """Run the benchmark, save the CSV files and draw the chart."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--depths", type=int, nargs="+", default=list(benchmark.DEFAULT_DEPTHS))
     parser.add_argument("--repetitions", type=int, default=benchmark.DEFAULT_REPETITIONS)
