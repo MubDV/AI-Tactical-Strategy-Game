@@ -1,7 +1,7 @@
 """Heuristic evaluation and terminal scoring (Q23, Q24).
 
 Imports follow the one-way rule of Section 5.1: this module may import
-``rules`` and ``domain`` and nothing from the UI.
+the game logic modules and nothing from the UI.
 """
 
 from __future__ import annotations
@@ -10,8 +10,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Optional
 
-from tactical_game import config, domain, rules
-from tactical_game.domain import GameState, Position, Side, Terrain
+from tactical_game import rules
+from tactical_game.board import Board
+from tactical_game.config import GameConfig, PROFILES
+from tactical_game.domain import Position, Side, Terrain
+from tactical_game.state import GameState
 
 # A won position scores TERMINAL_WIN_SCORE minus the plies from the root.
 TERMINAL_WIN_SCORE = 10_000
@@ -30,7 +33,7 @@ def opponent(side: Side) -> Side:
     return Side.AI if side is Side.HUMAN else Side.HUMAN
 
 
-def side_value(per_side, side: Side):
+def side_value(per_side: Mapping | Sequence, side: Side) -> int:
     """Read a per-side field of GameState (points, capture_progress, ...).
 
     The shared contract only says these fields exist "per side", so both a
@@ -68,7 +71,7 @@ class Evaluator:
 
     def __init__(self, weights: EvaluationWeights = DEFAULT_WEIGHTS) -> None:
         self.weights = weights
-        self._board: Optional[domain.Board] = None
+        self._board: Optional[Board] = None
         self._distances: dict[tuple[Position, Position], int] = {}
 
     # ------------------------------------------------------------ the terms
@@ -145,7 +148,7 @@ class Evaluator:
                 best = min(best, self._cached_distance(state.terrain, unit.pos, goal))
         return best
 
-    def _cached_distance(self, board: domain.Board, start: Position,
+    def _cached_distance(self, board: Board, start: Position,
                          goal: Position) -> int:
         if board is not self._board:
             if self._board is None or board != self._board:
@@ -179,13 +182,13 @@ def terminal_score(state: GameState, ply_from_root: int, root: Side) -> float:
     return -TERMINAL_WIN_SCORE + ply_from_root
 
 
-def _farthest_cell_from_bases(board: domain.Board) -> int:
+def _farthest_cell_from_bases(board: Board) -> int:
     """Longest shortest-path from any open cell to either base."""
     farthest = 0
     for side in (Side.HUMAN, Side.AI):
         base = board.base_of(side)
-        for row in range(config.DEFAULT_CONFIG.board_size):
-            for col in range(config.DEFAULT_CONFIG.board_size):
+        for row in range(GameConfig.BOARD_SIZE):
+            for col in range(GameConfig.BOARD_SIZE):
                 cell = Position(row, col)
                 if board.is_passable(cell):
                     d = rules.shortest_distance(board, cell, base)
@@ -206,11 +209,11 @@ def max_heuristic_bound(weights: EvaluationWeights = DEFAULT_WEIGHTS) -> float:
     search, so a heuristic score can never outrank a real win or loss.
     Recompute (call again) whenever weights or unit stats change.
     """
-    cfg = config.DEFAULT_CONFIG
-    units_per_side = len(cfg.human_spawns)
-    hp_values = sorted((p.max_hp for p in config.PROFILES.values()), reverse=True)
+    cfg = GameConfig
+    units_per_side = len(cfg.HUMAN_SPAWNS)
+    hp_values = sorted((p.max_hp for p in PROFILES.values()), reverse=True)
     largest_lineup_hp = sum(hp_values[:units_per_side])
-    farthest = _farthest_cell_from_bases(domain.Board.default())
+    farthest = _farthest_cell_from_bases(Board.default())
     return (
         abs(weights.points) * (cfg.WIN_POINTS - 1)
         + abs(weights.health) * largest_lineup_hp
