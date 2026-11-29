@@ -66,6 +66,9 @@ class GameConfig:
     SNIPER_RANGE: int = 5
     AIRSTRIKE_RANGE: int = 4
     AIRSTRIKE_DAMAGE: int = 6
+    BURROW_RANGE: int = 2         # a Miner lands exactly 1 or 2 cells away
+    AIRSTRIKE_HITS: int = 3       # squares struck by one airstrike
+    AIRSTRIKE_RADIUS: int = 1     # area around the centre: 1 means a 3x3 square
 
     # --- Small helpers (the underscore means "for use inside this class") ---
     def _is_inside(self, pos: Position) -> bool:
