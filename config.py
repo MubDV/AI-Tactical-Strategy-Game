@@ -66,6 +66,7 @@ class GameConfig:
     SNIPER_RANGE: int = 5
     AIRSTRIKE_RANGE: int = 4
     AIRSTRIKE_DAMAGE: int = 6
+    # --- Numbers for the special abilities (Q18) ---
     BURROW_RANGE: int = 2         # a Miner lands exactly 1 or 2 cells away
     AIRSTRIKE_HITS: int = 3       # squares struck by one airstrike
     AIRSTRIKE_RADIUS: int = 1     # area around the centre: 1 means a 3x3 square
