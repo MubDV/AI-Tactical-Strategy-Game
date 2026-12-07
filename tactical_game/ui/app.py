@@ -15,8 +15,13 @@ from typing import Optional
 
 import pygame
 
+from tactical_game import rules
+from tactical_game import state as state_mod
+from tactical_game.ai.search import explain
+
 from . import constants as K
 from .art import Art
+from .assets import AssetManager
 from .gamedata import LETTERS
 from .ground import HAVE_NUMPY
 from .hud import Hud
@@ -53,9 +58,15 @@ class App:
         self.integer_scale = True
         self.fullscreen = False
         self.debug = False
+        self.verbose = False                  # --debug: print frame times and the AI timing line
+        self._frame_ms: list = []
+        self._last_ai_result = None
         self.art = Art()
         if HAVE_NUMPY:
             self.art.warm_up()
+        self.assets = AssetManager(self.art)
+        for problem in self.assets.problems:                    # Q3: name anything the manifest lists but cannot find
+            print("asset warning:", problem, file=sys.stderr)
         self.renderer = BoardRenderer(self.art)
         self.hud = Hud(self.art)
         self.viewport: Viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
@@ -151,8 +162,22 @@ class App:
             self.window.blit(scaled, (vp.x, vp.y))
         pygame.display.flip()
 
+    def report_debug(self, dt: float):
+        """--debug: frame times once per second, and the AI's timing line after each of its searches."""
+        self._frame_ms.append(dt * 1000.0)
+        if len(self._frame_ms) >= K.FPS:
+            ms = self._frame_ms
+            print(f"[debug] frame ms  avg {sum(ms) / len(ms):5.1f}  max {max(ms):5.1f}  over {len(ms)} frames", flush=True)
+            self._frame_ms = []
+        ctl = getattr(self.scene, "ctl", None)
+        res = getattr(ctl, "ai_result", None)
+        if res is not None and res is not self._last_ai_result:
+            self._last_ai_result = res
+            print(f"[debug] AI ply {ctl.state.ply}: {explain(res)[-1]}", flush=True)
+
     def run(self):
         while self.running:
+            frame_start = time.perf_counter()
             self.update_viewport()                       # window may have been resized or maximised
             if not pygame.mouse.get_focused():
                 self.mouse_logical = None
@@ -160,6 +185,8 @@ class App:
                 self.handle_event(e)
             self.draw_frame(self.now())
             self.present()
+            if self.verbose:
+                self.report_debug(time.perf_counter() - frame_start)
             self.clock.tick(K.FPS)
         if hasattr(self.scene, "close"):
             self.scene.close()
@@ -178,6 +205,12 @@ class App:
         pygame.image.save(pygame.transform.scale(self.logical, (K.LOGICAL_W * scale, K.LOGICAL_H * scale)), path)
 
 
+def set_ply_limit(n: int):
+    """--ply-limit N. The rules, the HUD counter and the end-panel text read the module-level copies, so set each one."""
+    from . import gamedata, hud
+    rules.PLY_LIMIT = gamedata.PLY_LIMIT = hud.PLY_LIMIT = n
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m tactical_game", description="Tactical Strategy: AI Battle")
     ap.add_argument("--human", help="skip the lineup screen: your lineup, three distinct letters from T S C B M")
@@ -185,13 +218,24 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0, help="match seed when --human is given (default 0)")
     ap.add_argument("--scale", type=int, default=2, help="initial window scale (default 2 = 1280x720)")
     ap.add_argument("--view", choices=("diamond", "front"), default="diamond", help="start in the diamond view (default) or the front view")
+    ap.add_argument("--debug", action="store_true",
+                    help="validate every state change in the rules (DEBUG_VALIDATE), print frame times and the AI timing line")
+    ap.add_argument("--ply-limit", type=int, metavar="N", help="end the match after N actions instead of 200 (to test the ply-limit ending)")
     ap.add_argument("--screenshot", metavar="PNG", help="render one frame to a PNG and exit (no window needed)")
     args = ap.parse_args(argv)
+    if args.ply_limit is not None:
+        if args.ply_limit < 1:
+            print("error: --ply-limit must be at least 1", file=sys.stderr)
+            return 2
+        set_ply_limit(args.ply_limit)
+    if args.debug:
+        state_mod.DEBUG_VALIDATE = True
     try:
         app = App(args.scale, args.human, args.ai, args.seed, args.view == "front")
     except ValueError as err:
         print("error:", err, file=sys.stderr)
         return 2
+    app.verbose = args.debug
     if args.screenshot:
         app.screenshot(args.screenshot)
         return 0

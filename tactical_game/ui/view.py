@@ -71,10 +71,20 @@ class Flash:
 
 @dataclass
 class Strike:
-    """An airstrike square that was just hit: flashes in place."""
+    """An airstrike square that was just hit: outlined and flashed in place."""
     cell: Pos
     t0: float
-    life: float = 0.7
+    life: float = 1.0
+
+
+@dataclass
+class Trail:
+    """The last action of one side: a dashed line from the acting unit to its target, shown for about a second."""
+    side: object
+    src: Pos
+    dst: Pos
+    t0: float
+    life: float = 1.0
 
 
 @dataclass
@@ -87,6 +97,10 @@ class View:
     ghosts: List[Ghost] = field(default_factory=list)
     flashes: List[Flash] = field(default_factory=list)
     strikes: List[Strike] = field(default_factory=list)
+    trails: List[Trail] = field(default_factory=list)
+    last_action: Dict[object, str] = field(default_factory=dict)   # side -> text of that side's last action
+    log_t0: float = 0.0
+    last_side: object = None
     mode: str = "normal"                 # normal | airstrike (aiming)
     pass_only: bool = False              # the human has nothing to do but pass
     ai_thinking: bool = False
@@ -107,3 +121,4 @@ class View:
         self.ghosts = [g for g in self.ghosts if now - g.t0 < g.life]
         self.flashes = [f for f in self.flashes if now - f.t0 < f.life]
         self.strikes = [k for k in self.strikes if now - k.t0 < k.life]
+        self.trails = [t for t in self.trails if now - t.t0 < t.life]

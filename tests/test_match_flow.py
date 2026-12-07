@@ -156,7 +156,7 @@ def test_the_ai_answers_after_the_human_moves(app):
     play_ui(app, Action.move("H1", Position(3, 2)))
     assert s.state.side_to_move == Side.AI and s.view.ai_thinking is False   # flag updates on the next frame
     pump(app, lambda: s.state.side_to_move == Side.HUMAN)
-    assert s.state.ply == 2 and s.view.ai_lines and s.view.message.startswith("AI ")
+    assert s.state.ply == 2 and s.view.ai_lines and s.view.last_action[Side.AI].startswith("AI ")
 
 
 def test_clicks_are_ignored_while_the_ai_is_thinking(app, monkeypatch):

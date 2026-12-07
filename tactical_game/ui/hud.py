@@ -307,18 +307,34 @@ class Hud:
             yy += 2
 
     # ---------------------------------------------------------------- message line and buttons
+    NOTICE_SECONDS = 3.5
+
     def message_line(self, dst, view: View, now: float):
+        """Notices and errors for a few seconds; otherwise the last action of each side (YOU / AI)."""
         rect = K.RECT_MESSAGE
         self.panel(dst, rect)
-        col = {"info": TXT, "warn": K.ACCENT, "error": (255, 130, 120)}[view.message_kind]
-        msg = view.message or "Click one of your units."
-        age = now - view.message_t0
-        if age < 0.25:                                    # fade-in so new messages are noticed
-            col = mix(K.PANEL_EDGE, col, age / 0.25)
-        lines = font.wrap(msg, rect[2] - 16)[:2]
-        top = rect[1] + (7 if len(lines) == 1 else 3)
-        for i, line in enumerate(lines):
-            self.text(dst, line, rect[0] + 8, top + i * 9, col)
+        notice = view.message and (now - view.message_t0 < self.NOTICE_SECONDS or view.result is not None)
+        if notice or not view.last_action:
+            col = {"info": TXT, "warn": K.ACCENT, "error": (255, 130, 120)}[view.message_kind]
+            msg = view.message or "Click one of your units."
+            age = now - view.message_t0
+            if age < 0.25:                                # fade-in so new messages are noticed
+                col = mix(K.PANEL_EDGE, col, age / 0.25)
+            lines = font.wrap(msg, rect[2] - 16)[:2]
+            top = rect[1] + (7 if len(lines) == 1 else 3)
+            for i, line in enumerate(lines):
+                self.text(dst, line, rect[0] + 8, top + i * 9, col)
+            return
+        age = now - view.log_t0
+        for i, (side, tag, tcol) in enumerate(((Side.HUMAN, "YOU", K.TRAIL_HUMAN), (Side.AI, "AI", K.TRAIL_AI))):
+            text = view.last_action.get(side, "no action yet")
+            line = font.wrap(text, rect[2] - 40)[0] if text else ""
+            col = TXT if text != "no action yet" else K.PANEL_EDGE
+            if age < 0.25 and side == view.last_side:
+                col = mix(K.PANEL_EDGE, col, age / 0.25)
+            y = rect[1] + 3 + i * 9
+            self.text(dst, tag, rect[0] + 8, y, tcol)
+            self.text(dst, line, rect[0] + 32, y, col)
 
     def buttons(self, state: GameState, view: View) -> List[Button]:
         x, y, w, h = K.RECT_BUTTONS

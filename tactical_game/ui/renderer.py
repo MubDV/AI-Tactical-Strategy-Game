@@ -23,6 +23,8 @@ from .camera import smoothstep
 from .gfx import new_surface, shade
 from .projection import depth_key, grid_to_screen, tile_polygon
 from tactical_game.domain import Side, Terrain, Unit, UnitType
+from tactical_game import rules
+from tactical_game.domain import ActionKind
 from tactical_game.state import GameState
 from .gamedata import BASES, BOARD_N, COVER, MAX_HP, WALLS, airstrike_area, cell_of, facing_index, terrain_at
 from .view import View
@@ -61,6 +63,8 @@ class BoardRenderer:
         self._fade = {}
         self._fade_t = 0.0
         self._outlines = {}
+        self._danger = set()
+        self._aim_cache = (None, None, None)     # (state, hover, expected damage)
         self.cam = P.CAM
         self.w_sprite = 0.0                     # 0 = diamond-view art, 1 = front-view art
 
@@ -169,7 +173,7 @@ class BoardRenderer:
         return self._outlines[key][1]
 
     def draw_unit(self, dst, u: Unit, pos: Tuple[float, float], now: float, view: View,
-                  selected=False, hovered=False, alpha=255, rise=0.0):
+                  selected=False, hovered=False, alpha=255, rise=0.0, danger=False):
         """Draws one unit with its shadow and ground marker. Returns (cx, cy, ratio) for the overlays."""
         art = self.art
         cam = self.cam
@@ -200,7 +204,9 @@ class BoardRenderer:
         for spr_t, ratio, a in self._parts(iso, top, ri, rt):
             spr, (ax, ay) = art.scaled(spr_t, ratio, settled)
             px_, py_ = cx - ax - ox, cy - ay + bob - oy - int(rise)
-            if selected and main is None:
+            if danger and main is None:                       # friendly unit inside the airstrike area (wins over the select ring)
+                layer.blit(self._outline_for(spr, K.HL_DANGER, 2), (px_ - 3, py_ - 3))
+            elif selected and main is None:
                 layer.blit(self._outline_for(spr), (px_ - 2, py_ - 2))
             if a < 255:
                 spr = spr.copy()
@@ -307,6 +313,7 @@ class BoardRenderer:
         hover = view.hover
         opts = view.options
         pulse = 0.5 + 0.5 * math.sin(now * 5.0)
+        self._danger, aim_dmg = self._aim_preview(state, view)
 
         # 1. ground highlights (below everything standing on the board)
         if opts:
@@ -375,6 +382,19 @@ class BoardRenderer:
             for cell in opts.attacks:
                 self._reticle(dst, cell, now)
         self._capture_pips(dst, state)
+        self._trails(dst, view, now)
+        for uid, dmg in aim_dmg.items():                       # aiming: expected damage per unit in the area
+            u = state.unit(uid)
+            if u is None:
+                continue
+            x, y = grid_to_screen(u.pos.row, u.pos.col)
+            col = K.HL_DANGER if u.side == Side.HUMAN else (255, 214, 120)
+            label = font.render(f"-{dmg:.1f}", col, 1, (0, 0, 0))
+            r = label.get_rect(midtop=(int(x), int(y) + 6))                  # below the unit: clear of its HP bar
+            pill = new_surface(r.w + 4, r.h + 2)
+            pill.fill((8, 10, 20, 200))
+            dst.blit(pill, (r.x - 2, r.y - 1))
+            dst.blit(label, r)
         for t in view.texts:
             k = (now - t.t0) / t.life
             x, y = t.pos
@@ -384,6 +404,40 @@ class BoardRenderer:
                 s = s.copy()
                 s.set_alpha(int(255 * (1 - (k - 0.6) / 0.4)))
             dst.blit(s, s.get_rect(midbottom=(int(x), int(y))))
+
+    # ---------------------------------------------------------------- airstrike aim and last-action trails
+    def _aim_preview(self, state: GameState, view: View):
+        """While aiming and hovering a legal centre: (ids of friendly units inside the 3x3 area, {unit id: expected damage}).
+
+        The numbers come from `rules.airstrike_expected_damage` for the exact action a click would play.
+        """
+        opts, hover = view.options, view.hover
+        if not opts or not opts.strike or hover not in opts.strike:
+            return set(), {}
+        act = opts.actions.get(hover)
+        if act is None or act.kind != ActionKind.AIRSTRIKE:
+            return set(), {}
+        if self._aim_cache[0] is not state or self._aim_cache[1] != hover:
+            self._aim_cache = (state, hover, rules.airstrike_expected_damage(state, act))
+        exp = self._aim_cache[2]
+        friends = {uid for uid in exp if (state.unit(uid) is not None and state.unit(uid).side == Side.HUMAN)}
+        return friends, exp
+
+    def _trails(self, dst, view: View, now: float):
+        """Dashed line from the acting unit to its target for about a second, for both sides."""
+        for t in view.trails:
+            k = (now - t.t0) / t.life
+            (x0, y0), (x1, y1) = grid_to_screen(*t.src), grid_to_screen(*t.dst)
+            col = K.TRAIL_HUMAN if t.side == Side.HUMAN else K.TRAIL_AI
+            n = max(1, int(math.hypot(x1 - x0, y1 - y0) // 6))
+            layer = new_surface(*dst.get_size())
+            for i in range(0, n, 2):
+                a, b = i / n, min(1.0, (i + 1) / n)
+                pygame.draw.line(layer, (*col, 255), (x0 + (x1 - x0) * a, y0 + (y1 - y0) * a - 10),
+                                 (x0 + (x1 - x0) * b, y0 + (y1 - y0) * b - 10), 2)
+            pygame.draw.circle(layer, (*col, 255), (int(x1), int(y1) - 10), 3)
+            layer.set_alpha(int(255 * (1 - max(0.0, (k - 0.6) / 0.4))))
+            dst.blit(layer, (0, 0))
 
     # ---------------------------------------------------------------- occlusion fading
     def _occlusion_fade(self, state: GameState, view: View, now: float):
@@ -431,7 +485,8 @@ class BoardRenderer:
     def _draw_unit_full(self, dst, u, pos, now, view, state):
         sel = (view.selected == u.id)
         hov = (view.hover is not None and view.hover == cell_of(u.pos) and u.id not in view.slides)
-        cx, cy, ri = self.draw_unit(dst, u, pos, now, view, selected=sel, hovered=hov)
+        cx, cy, ri = self.draw_unit(dst, u, pos, now, view, selected=sel, hovered=hov,
+                                    danger=u.id in self._danger)
         self.draw_hp_bar(dst, u, cx, cy, ri, hov or sel, now)
         if sel:
             by = int(cy - self._bar_offset(u, ri) - 12 + int(round(math.sin(now * 6.0) * 2)))

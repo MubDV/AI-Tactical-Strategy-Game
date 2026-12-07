@@ -14,7 +14,9 @@ python -m tactical_game --view front                 # start in the front view
 python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
 play.bat                             # Windows: double-click (or run it) to start the game
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
-python -m pytest -q                   # 219 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
+python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
+python -m pytest -q                   # 234 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).
@@ -27,7 +29,7 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Lineup screen: click cards or keys 1 to 5 | Pick 3 units (click order = spawn slot); right-click or Backspace undoes; Enter or the button starts |
 | Click your unit, or keys 1 to 3 | Select it; green = move, red = attack target, purple = burrow landing (all from `rules.legal_actions`) |
 | Click a highlighted cell | Play that action (move, attack or burrow). Then the AI answers |
-| A, or the AIRSTRIKE button (Bomber selected) | Aim the airstrike: click a centre; 3 random squares of its 3x3 area are hit, friends too |
+| A, or the AIRSTRIKE button (Bomber selected) | Aim the airstrike: click a centre; 3 random squares of its 3x3 area are hit, friends too. Hover a centre to see the 3x3 area, the expected damage per unit and a red outline on your own units inside it |
 | P, or the PASS button | Pass (only offered when you have nothing else to do) |
 | End panel: Enter or R / L | Play again with the same lineup / back to the lineup screen |
 | Right-click, Esc, or click empty ground | Clear the selection (or leave the airstrike aim) |
@@ -50,6 +52,10 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Q9 AI worker thread | `ui/ai_worker.py` | `tests/test_match_flow.py`: result arrives once, cancel drops a stale result, a crashing search is reported |
 | Q6 AI panel and turn banner | `ui/hud.py` | The panel shows `explain()` of the AI's last search; the banner says AI THINKING while it runs |
 | Q10 end panel | `ui/result_pane.py` | `tests/test_match_flow.py`: a whole match is played through clicks, play again and new lineup work |
+| Q5 airstrike preview and last-action overlay | `ui/renderer.py`, `ui/match_scene.py` | `tests/test_extras.py`: hover numbers equal `rules.airstrike_expected_damage`, friendly units are flagged, every action leaves a dashed trail for about a second, struck squares are outlined |
+| Q6 message line | `ui/hud.py` | `tests/test_extras.py`: notices for a few seconds, then the last action of each side (YOU / AI) |
+| Q3 asset manifest | `ui/assets.py`, `ui/assets/manifest.json`, `ASSETS.md` | `tests/test_extras.py`: manifest valid, a missing file is named, tiles and sprites are cached and scaled with nearest neighbour, lettered fallback shape |
+| Q11 `--debug`, `--ply-limit N`, asset list | `ui/app.py` | `tests/test_extras.py`: validation switches on, the limit reaches the rules, the HUD and the end panel, a match ends on the limit |
 | M6 preview (HUD shell) | `ui/hud.py` | Layout rectangles from Section 7.3 live in `ui/constants.py` |
 
 ## Files
@@ -79,6 +85,8 @@ tactical_game/
     controller.py      owns the state, plays actions through rules.py, runs the AI's turn, describes what happened
     ai_worker.py       the search on a background thread (request, poll, cancel)
     result_pane.py     the end-of-match panel
+    assets.py          asset manifest check, cached tile / unit lookups, lettered fallback shape
+    assets/manifest.json   every asset with its source and licence (ASSETS.md is the readable list)
   rules.py             Person 2: legal actions, applying actions, capture and outcome
   ai/                  Person 3: search (minimax, alpha-beta), evaluation, self-play, benchmark
 tests/
@@ -93,16 +101,10 @@ tests/
 * The Tank draws its barrel in its facing direction and an arrow at its feet. Facing follows the final rule: a diagonal destination faces east or west by the column change.
 * The 640x360 surface is scaled with nearest neighbour; integer scale is the default so every pixel is the same size.
 
-## Next step (milestone M4): the rules engine
+## Art
 
-The UI already runs on Person 2's `domain`, `board`, `config`, `state` and `pathfinding`. What is missing is `rules.py`:
-
-1. In `MatchScene.select`, build `Options` from `rules.legal_actions(state)` filtered to the selected unit (MOVE destinations
-   become `moves`, ATTACK targets become `attacks`, BURROW landings become `burrows`) instead of `reachable_cells`.
-2. In `MatchScene.click_cell`, send the matching `Action` to the controller (Q8) and animate the unit with the `Slide` that is already there.
-3. Keep the UI read-only: it never decides legality itself.
-
-Art can be swapped later (M9) by replacing `art_terrain.py` and `art_units.py`; the renderer only needs a `(surface, anchor)` pair per sprite.
+All art is drawn by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. Art can still be
+swapped later by replacing `art_terrain.py` and `art_units.py`; the renderer only needs a `(surface, anchor)` pair per sprite.
 
 ## The two views
 

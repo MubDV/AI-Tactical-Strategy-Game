@@ -54,6 +54,9 @@ HL_MOVE = (90, 225, 130)
 HL_ATTACK = (255, 90, 84)
 HL_BURROW = (178, 120, 255)
 HL_STRIKE = (255, 168, 54)
+HL_DANGER = (255, 70, 70)          # red outline on friendly units inside an airstrike area
+TRAIL_HUMAN = (140, 215, 255)      # last-action line, your side
+TRAIL_AI = (255, 140, 120)         # last-action line, the AI's side
 HL_HOVER = (255, 255, 255)
 HL_SELECT = (255, 214, 84)
 

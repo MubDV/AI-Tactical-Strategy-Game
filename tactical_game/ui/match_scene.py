@@ -23,7 +23,7 @@ from .gamedata import NAMES, cell_of, position_of
 from .ground import HAVE_NUMPY
 from .projection import grid_to_screen, screen_to_grid
 from .result_pane import ResultPane
-from .view import Flash, FloatText, Ghost, Options, Slide, Strike, View
+from .view import Flash, FloatText, Ghost, Options, Slide, Strike, Trail, View
 
 RESULT_DELAY = 0.9            # seconds between the last action and the end panel, so the final hit is seen
 HURT = (255, 96, 88)          # floating damage on your own units
@@ -191,8 +191,14 @@ class MatchScene:
                 v.ghosts.append(Ghost(h.unit, now))
         for c in fx.strike_cells:
             v.strikes.append(Strike(c, now))
+        a = played.action
+        if a.kind != ActionKind.PASS and a.unit_id:
+            src = played.before.unit(a.unit_id)
+            if src is not None and a.target is not None:
+                v.trails.append(Trail(played.side, cell_of(src.pos), (a.target.row, a.target.col), now))
         text = fx.text + (f"  +{fx.points_gained} points" if fx.points_gained > 0 else "")
-        v.say(text, now, "warn" if any(h.unit.side == played.side for h in fx.hits) else "info")
+        v.last_action[played.side] = text
+        v.log_t0, v.last_side = now, played.side
         if self.ctl.over:
             head, _ = result_text(self.state.result)
             v.say(head + "!  " + text, now)

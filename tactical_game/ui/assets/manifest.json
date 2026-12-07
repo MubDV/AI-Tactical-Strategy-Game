@@ -1,0 +1,13 @@
+{
+  "note": "Every picture and font the game shows. 'file' is null when the asset is drawn by code at start-up, so there is nothing to install. If a listed file is ever added and goes missing, validate_manifest() names it and the game draws a lettered fallback shape instead of stopping.",
+  "assets": [
+    {"id": "ground_tiles",   "kind": "tile",   "what": "grass, forest and rock ground tiles (diamond and flat versions)", "file": null, "source": "original, drawn by code (ui/art_terrain.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "board_backdrop", "kind": "tile",   "what": "background, board shadow and grid lines",                          "file": null, "source": "original, drawn by code (ui/art_terrain.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "props",          "kind": "prop",   "what": "rocks (walls), pines and bushes (cover)",                          "file": null, "source": "original, drawn by code (ui/art_terrain.py, ui/art_top.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "headquarters",   "kind": "prop",   "what": "the two base buildings and their flags",                           "file": null, "source": "original, drawn by code (ui/art_terrain.py, ui/art_top.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "unit_sprites",   "kind": "unit",   "what": "Tank (8 facings), Sniper, Scout, Bomber, Miner in both team colours, diamond and front views", "file": null, "source": "original, drawn by code (ui/art_units.py, ui/art_top.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "unit_icons",     "kind": "icon",   "what": "30 px unit icons for the HUD and the lineup screen",               "file": null, "source": "cropped from unit_sprites at run time (ui/art_units.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "highlights",     "kind": "effect", "what": "move, attack, burrow, airstrike, hover and select tile highlights", "file": null, "source": "original, drawn by code (ui/art.py)", "licence": "original work by the team, no third-party material"},
+    {"id": "font",           "kind": "font",   "what": "5x7 pixel font used for every piece of text",                      "file": null, "source": "original glyph table (ui/font.py)", "licence": "original work by the team, no third-party material"}
+  ]
+}
