@@ -35,13 +35,14 @@ def _count(n: int, word: str) -> str:
 
 
 class MatchScene:
-    def __init__(self, app, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "normal",
+    def __init__(self, app, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
                  front_view: bool = False, controller: Optional[MatchController] = None):
         self.app = app
         self.human_lineup, self.ai_lineup, self.seed, self.difficulty = human_lineup, ai_lineup, seed, difficulty
         self.ctl = controller or MatchController(human_lineup, ai_lineup, seed, difficulty)
         self.result_pane = ResultPane()
         self.over_at: Optional[float] = None
+        self._stall_shown: Optional[str] = None
         self.view = View()
         # camera: 0 = diamond view, 1 = front view. `cam_t` moves towards `cam_target` over VIEW_SECONDS and is eased.
         self.cam_target = 0.0
@@ -311,15 +312,16 @@ class MatchScene:
             self.apply_effects(played, now)
             if self.view.selected:
                 self.select(self.view.selected, quiet=True)           # cells changed under the selection
-            if self.ctl.ai_error:
-                self.view.say("The AI search failed (" + self.ctl.ai_error + "). A fallback move was played.", now, "error")
-            elif self.ctl.must_pass():
+            if self.ctl.must_pass():
                 self.view.say("You have no moves left: press PASS.", now, "warn")
         if self.ctl.over and self.over_at is None:
             self.over_at = now
             self.select(None)
         v = self.view
-        v.ai_thinking = self.ctl.thinking
+        if self.ctl.stalled and self._stall_shown is not self.ctl.stalled:
+            self._stall_shown = self.ctl.stalled
+            v.say(self.ctl.stalled + " Press R to restart.", now, "error")
+        v.ai_thinking = self.ctl.thinking and not self.ctl.stalled
         v.ai_lines = self.ctl.ai_lines
         v.result = self.state.result
         v.pass_only = self.ctl.must_pass()

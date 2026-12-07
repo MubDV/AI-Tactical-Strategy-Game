@@ -76,7 +76,7 @@ class App:
             old.close()                                   # stops a running AI search
         self.scene = scene
 
-    def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "normal",
+    def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
                     front_view: bool = False):
         self.change_scene(MatchScene(self, human_lineup, ai_lineup, seed, difficulty, front_view))
 

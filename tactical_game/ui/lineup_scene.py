@@ -34,7 +34,7 @@ RECT_START = pygame.Rect(220, 308, 200, 24)
 
 
 class LineupScene:
-    def __init__(self, app, picks: Optional[List[UnitType]] = None, seed_text: str = "", difficulty: str = "normal"):
+    def __init__(self, app, picks: Optional[List[UnitType]] = None, seed_text: str = "", difficulty: str = "hard"):
         self.app = app
         self.picks: List[UnitType] = list(picks or [])
         self.seed_text = seed_text
@@ -221,7 +221,7 @@ class LineupScene:
             pygame.draw.rect(dst, (40, 60, 110) if on else (36, 52, 96) if hover else (26, 38, 72), rect, border_radius=3)
             pygame.draw.rect(dst, K.HL_SELECT if on else K.ACCENT if hover else K.PANEL_EDGE, rect, 2 if on else 1, border_radius=3)
             hud.text(dst, name.upper(), rect.centerx, rect.y + 6, (255, 255, 255) if on else TXT, anchor="midtop")
-        for i, line in enumerate(font.wrap("How hard the AI thinks. It takes effect when the AI search is connected.", RECT_DIFF.w - 16)[:4]):
+        for i, line in enumerate(font.wrap("Search depth: easy 1, normal 2, hard 3 actions ahead.", RECT_DIFF.w - 16)[:4]):
             hud.text(dst, line, RECT_DIFF.x + 8, RECT_DIFF.y + 46 + i * 9, DIM)
 
     def _start_button(self, dst, mouse):

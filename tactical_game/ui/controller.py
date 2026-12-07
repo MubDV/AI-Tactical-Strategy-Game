@@ -18,7 +18,8 @@ from tactical_game.state import GameState, initial_state
 from .ai_worker import AIWorker
 from .gamedata import NAMES, Cell, cell_of
 
-DEPTH_BY_DIFFICULTY = {"easy": 2, "normal": 3, "hard": 4}
+# Task sheet Q4 and Supporting Document 6.7: Easy = depth 1, Normal = 2, Hard = 3 (the default)
+DEPTH_BY_DIFFICULTY = {"easy": 1, "normal": 2, "hard": 3}
 MIN_THINK_SECONDS = 0.5          # the AI never answers faster than this, so the player can follow what happened
 
 
@@ -103,16 +104,17 @@ def result_text(result: GameResult) -> Tuple[str, str]:
 
 
 class MatchController:
-    def __init__(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "normal",
+    def __init__(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
                  worker: Optional[AIWorker] = None):
         self.human_lineup, self.ai_lineup, self.seed, self.difficulty = human_lineup, ai_lineup, seed, difficulty
-        self.depth = DEPTH_BY_DIFFICULTY.get(difficulty, 3)
+        self.depth = DEPTH_BY_DIFFICULTY.get(difficulty, DEPTH_BY_DIFFICULTY["hard"])
         self.worker = worker or AIWorker()
         self.state: GameState = initial_state(human_lineup, ai_lineup, seed)
         self.history: List[Played] = []
         self.ai_result: Optional[SearchResult] = None       # the AI's last search, for the panel
         self.ai_lines: List[str] = []
         self.ai_error: Optional[str] = None
+        self.stalled: Optional[str] = None                   # set when the AI failed; nothing is played until a restart
         self.thinking_since: Optional[float] = None
         self._waiting: Optional[GameState] = None            # the state the search was started on
         self._answer: Optional[SearchResult] = None
@@ -159,7 +161,7 @@ class MatchController:
     def update(self, now: float, animating: bool = False) -> Optional[Played]:
         """Call every frame. Starts the AI's search when it is the AI's turn and plays its reply when ready.
         Returns the Played action on the frame the AI moves, otherwise None."""
-        if not self.thinking:
+        if not self.thinking or self.stalled:
             return None
         if self._waiting is not self.state:
             self._waiting, self._answer, self.ai_error = self.state, None, None
@@ -171,21 +173,23 @@ class MatchController:
                 kind, value = out
                 if kind == "ok":
                     self._answer = value
-                else:                                          # the search crashed: keep the game going
-                    self.ai_error = f"{type(value).__name__}: {value}"
-                    self._answer = value
+                else:                                          # the search crashed
+                    return self._stall(f"The AI search failed ({type(value).__name__}: {value}).")
         if self._answer is None or animating or now - (self.thinking_since or now) < MIN_THINK_SECONDS:
             return None
         answer, self._answer = self._answer, None
-        if isinstance(answer, Exception):
-            action = self.legal_actions()[0]
-            self.ai_result, self.ai_lines = None, ["The search failed.", "A fallback move was played."]
-        else:
-            action = answer.action
-            lines = explain(answer)                                  # panel is short: chose, reply, score, size, then the terms
-            self.ai_result = answer
-            self.ai_lines = lines[:3] + lines[-1:] + lines[3:-1] if len(lines) > 4 else lines
-        return self.play(action)
+        lines = explain(answer)                                  # panel is short: chose, reply, score, size, then the terms
+        self.ai_result = answer
+        self.ai_lines = lines[:3] + lines[-1:] + lines[3:-1] if len(lines) > 4 else lines
+        try:
+            return self.play(answer.action)
+        except RuleViolation as err:                           # never play something else in its place
+            return self._stall(f"The AI chose an illegal action and it was rejected ({err}).")
+
+    def _stall(self, message: str) -> None:
+        self.stalled = message
+        self.ai_result, self.ai_lines = None, [message, "Press R to restart."]
+        return None
 
     # ---------------------------------------------------------------- end
     def close(self):

@@ -28,7 +28,8 @@ from tactical_game.ui.projection import grid_to_screen
 @pytest.fixture(autouse=True)
 def quick_ai(monkeypatch):
     monkeypatch.setattr(C, "MIN_THINK_SECONDS", 0.0)
-    monkeypatch.setitem(C.DEPTH_BY_DIFFICULTY, "normal", 1)       # depth 1 answers at once
+    for level in ("easy", "normal", "hard"):
+        monkeypatch.setitem(C.DEPTH_BY_DIFFICULTY, level, 1)      # depth 1 answers at once
 
 
 @pytest.fixture()
@@ -240,3 +241,37 @@ def test_board_clicks_do_nothing_once_the_match_is_over(app):
     click(app, (3, 1))
     click(app, (3, 2))
     assert s.state.ply == ply
+
+
+def test_difficulty_levels_use_the_documented_depths(monkeypatch):
+    monkeypatch.undo()                                          # the fixture shrinks the depths for speed; check the real table
+    assert C.DEPTH_BY_DIFFICULTY == {"easy": 1, "normal": 2, "hard": 3}
+
+
+def test_a_crashing_search_stalls_with_a_message_and_never_plays_a_substitute(app):
+    s = app.scene
+    s.ctl.worker.close()
+    s.ctl.worker = AIWorker(search=lambda state, depth, cancel: (_ for _ in ()).throw(ValueError("bad")))
+    play_ui(app, Action.move("H1", Position(3, 2)))
+    pump(app, lambda: s.ctl.stalled is not None)
+    ply = s.state.ply
+    for _ in range(20):
+        app.draw_frame(app.now())
+    assert s.state.ply == ply and s.state.side_to_move == Side.AI and s.view.message_kind == "error"
+    key(app, pygame.K_r)
+    assert s.state.ply == 0 and s.ctl.stalled is None
+
+
+def test_an_illegal_ai_action_is_rejected_not_replaced(app):
+    from tactical_game.ai.search import SearchResult
+    s = app.scene
+
+    def bad(state, depth, cancel):
+        real = choose_action(state, 1, cancel)
+        return SearchResult(**{**real.__dict__, "action": Action.move("A1", Position(0, 0))})
+
+    s.ctl.worker.close()
+    s.ctl.worker = AIWorker(search=bad)
+    play_ui(app, Action.move("H1", Position(3, 2)))
+    pump(app, lambda: s.ctl.stalled is not None)
+    assert "illegal" in s.ctl.stalled and s.state.ply == 1
