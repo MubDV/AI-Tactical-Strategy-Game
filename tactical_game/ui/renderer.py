@@ -24,7 +24,7 @@ from .gfx import new_surface, shade
 from .projection import depth_key, grid_to_screen, tile_polygon
 from tactical_game.domain import Side, Terrain, Unit, UnitType
 from tactical_game.state import GameState
-from .gamedata import BASES, BOARD_N, COVER, MAX_HP, WALLS, cell_of, facing_index, terrain_at
+from .gamedata import BASES, BOARD_N, COVER, MAX_HP, WALLS, airstrike_area, cell_of, facing_index, terrain_at
 from .view import View
 
 HP_BAR_TOP = {UnitType.TANK: 36, UnitType.SNIPER: 40, UnitType.SCOUT: 40, UnitType.MINER: 40, UnitType.BOMBER: 46}
@@ -316,6 +316,14 @@ class BoardRenderer:
                 self._tile_fx(dst, cell, K.HL_BURROW, 96, 235, int(185 + 70 * pulse))
             for cell in opts.attacks:
                 self._tile_fx(dst, cell, K.HL_ATTACK, 104, 235, int(200 + 55 * pulse))
+            for cell in opts.strike:
+                self._tile_fx(dst, cell, K.HL_STRIKE, 70, 215, int(170 + 60 * pulse))
+            if opts.strike and hover in opts.strike:          # aiming: show the 3x3 area the strike lands in
+                for cell in airstrike_area(hover):
+                    self._tile_fx(dst, cell, K.HL_ATTACK, 120, 255, int(215 + 40 * pulse))
+        for k in view.strikes:                                # squares an airstrike really hit: a quick flash
+            fade = 1.0 - (now - k.t0) / k.life
+            self._tile_fx(dst, k.cell, (255, 236, 200), int(200 * fade), int(255 * fade), 255, rim=3)
         sel_unit = state.unit(view.selected) if view.selected else None
         if sel_unit:
             self._tile_fx(dst, cell_of(sel_unit.pos), K.HL_SELECT, 46, 255, int(210 + 45 * pulse), rim=3)
@@ -392,7 +400,7 @@ class BoardRenderer:
             interest.append((depth_key(*pos)[0], rect))
         cells = set()
         if view.options:
-            cells |= set(view.options.moves) | set(view.options.attacks) | set(view.options.burrows)
+            cells |= set(view.options.moves) | set(view.options.attacks) | set(view.options.burrows) | set(view.options.strike)
         if view.hover is not None:
             cells.add(view.hover)
         for cell in cells:

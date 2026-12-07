@@ -12,12 +12,14 @@ from .gamedata import Cell as Pos
 class Options:
     """What the highlights show for the selected unit. Cells are (row, col).
 
-    Built from the rules (`reachable_cells` today, `rules.legal_actions` once Person 2 pushes it).
-    The UI only draws these; it never decides what is legal.
+    Built from `rules.legal_actions` (through the controller). The UI only draws these and sends the
+    chosen action back; it never decides what is legal.
     """
     moves: Dict[Pos, int] = field(default_factory=dict)      # destination -> steps
     attacks: Set[Pos] = field(default_factory=set)
     burrows: Set[Pos] = field(default_factory=set)
+    strike: Set[Pos] = field(default_factory=set)            # cells a Bomber may aim an airstrike at
+    actions: Dict[Pos, object] = field(default_factory=dict)  # cell -> the legal Action a click there plays
 
 
 @dataclass
@@ -68,6 +70,14 @@ class Flash:
 
 
 @dataclass
+class Strike:
+    """An airstrike square that was just hit: flashes in place."""
+    cell: Pos
+    t0: float
+    life: float = 0.7
+
+
+@dataclass
 class View:
     hover: Optional[Pos] = None
     selected: Optional[str] = None
@@ -76,6 +86,12 @@ class View:
     texts: List[FloatText] = field(default_factory=list)
     ghosts: List[Ghost] = field(default_factory=list)
     flashes: List[Flash] = field(default_factory=list)
+    strikes: List[Strike] = field(default_factory=list)
+    mode: str = "normal"                 # normal | airstrike (aiming)
+    pass_only: bool = False              # the human has nothing to do but pass
+    ai_thinking: bool = False
+    ai_lines: List[str] = field(default_factory=list)
+    result: Optional[object] = None      # GameResult once the match is over
     message: str = ""
     message_kind: str = "info"           # info | warn | error
     message_t0: float = 0.0
@@ -90,3 +106,4 @@ class View:
         self.texts = [t for t in self.texts if now - t.t0 < t.life]
         self.ghosts = [g for g in self.ghosts if now - g.t0 < g.life]
         self.flashes = [f for f in self.flashes if now - f.t0 < f.life]
+        self.strikes = [k for k in self.strikes if now - k.t0 < k.life]

@@ -71,6 +71,9 @@ class App:
 
     # ---------------------------------------------------------------- scenes
     def change_scene(self, scene):
+        old = self.scene
+        if old is not None and old is not scene and hasattr(old, "close"):
+            old.close()                                   # stops a running AI search
         self.scene = scene
 
     def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "normal",
@@ -158,6 +161,8 @@ class App:
             self.draw_frame(self.now())
             self.present()
             self.clock.tick(K.FPS)
+        if hasattr(self.scene, "close"):
+            self.scene.close()
         pygame.quit()
 
     # ---------------------------------------------------------------- headless screenshot (for README and tests)

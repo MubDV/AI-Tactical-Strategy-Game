@@ -11,6 +11,7 @@ from typing import Optional, Tuple
 from tactical_game.board import Board
 from tactical_game.config import PROFILES, GameConfig
 from tactical_game.domain import BOARD_SIZE, Direction, Position, Side, Terrain, UnitType
+from tactical_game.rules import _airstrike_area      # the rules' own 3x3 area; ask Person 2 to make it public
 
 Cell = Tuple[int, int]                       # (row, col), each 0-7, row 0 at the top
 
@@ -64,3 +65,8 @@ def is_base(c: Cell) -> Optional[Side]:
         if b == c:
             return side
     return None
+
+
+def airstrike_area(centre: Cell) -> list:
+    """The cells an airstrike centred here can reach (3x3, clipped to the board), as (row, col). From the rules."""
+    return [cell_of(p) for p in _airstrike_area(position_of(centre))]

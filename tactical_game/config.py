@@ -66,6 +66,7 @@ class GameConfig:
     SNIPER_RANGE: int = 5
     AIRSTRIKE_RANGE: int = 4
     AIRSTRIKE_DAMAGE: int = 6
+    BURROW_RANGE: int = 2         # Miner burrows 1 or 2 cells in a straight line
 
     # --- Small helpers (the underscore means "for use inside this class") ---
     def _is_inside(self, pos: Position) -> bool:

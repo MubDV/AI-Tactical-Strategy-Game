@@ -109,7 +109,12 @@ class Hud:
         pygame.draw.line(dst, P["light"], (chip.x + 4, chip.y + 2), (chip.right - 5, chip.y + 2))
         pygame.draw.rect(dst, P["light"], chip, 1, border_radius=4)
         self.side_icon(dst, side, chip.x + 13, chip.centery, 4)
-        label = "YOUR TURN" if side == Side.HUMAN else "AI TURN"
+        if view.result is not None:
+            label = "MATCH OVER"
+        elif side == Side.HUMAN:
+            label = "YOUR TURN"
+        else:
+            label = "AI THINKING" if view.ai_thinking else "AI TURN"
         self.text(dst, label, chip.x + 24, chip.y + 6, (255, 255, 255))
         # scores and capture pips
         self._score_block(dst, 196, Side.HUMAN, state)
@@ -217,7 +222,7 @@ class Hud:
         focus = self._focus_unit(state, view)
         self._unit_card(dst, (516, 36, 118, 120), focus, state)
         self._terrain_card(dst, (516, 160, 118, 56), view)
-        self._ai_panel(dst, (516, 220, 118, 80), state, now)
+        self._ai_panel(dst, (516, 220, 118, 108), state, view, now)
 
     def _focus_unit(self, state: GameState, view: View) -> Optional[Unit]:
         if view.hover is not None:
@@ -252,7 +257,7 @@ class Hud:
             self.text(dst, f"FACING {arrow}", x + w - 6, y + 56, K.ACCENT, anchor="topright")
         elif u.unit_type == UnitType.BOMBER:
             used = state.airstrike_used[0 if u.side == Side.HUMAN else 1]
-            self.text(dst, "STRIKE USED" if used else "STRIKE READY", x + w - 6, y + 56,
+            self.text(dst, "AIR USED" if used else "AIR READY", x + w - 6, y + 56,
                       (150, 150, 160) if used else K.ACCENT, anchor="topright")
         pygame.draw.line(dst, K.PANEL_EDGE_DIM, (x + 6, y + 67), (x + w - 7, y + 67))
         for i, line in enumerate(font.wrap(ATTACK_TEXT[u.unit_type], w - 14)[:5]):
@@ -279,17 +284,27 @@ class Hud:
         for i, line in enumerate(font.wrap(effect, w - 14)[:2]):
             self.text(dst, line, x + 7, y + 38 + i * 9, DIM)
 
-    def _ai_panel(self, dst, rect, state: GameState, now: float):
+    def _ai_panel(self, dst, rect, state: GameState, view: View, now: float):
         x, y, w, h = rect
         self.panel(dst, rect, "AI", K.AI["main"])
         yy = y + 20
-        for line in font.wrap("Waiting for your move.", w - 14):
-            self.text(dst, line, x + 7, yy, TXT)
-            yy += 10
-        yy += 4
-        for line in font.wrap("From M5 this panel shows the AI's last move and why.", w - 14)[:4]:
-            self.text(dst, line, x + 7, yy, DIM)
-            yy += 9
+        if view.ai_thinking:
+            dots = "." * (1 + int(now * 3) % 3)
+            self.text(dst, "Thinking" + dots, x + 7, yy, K.ACCENT)
+            return
+        if not view.ai_lines:
+            for line in font.wrap("Waiting for your move.", w - 14):
+                self.text(dst, line, x + 7, yy, TXT)
+                yy += 10
+            return
+        for i, raw in enumerate(view.ai_lines):                 # explain(): chose, expected reply, score, terms, search size
+            col = TXT if i == 0 else DIM
+            for line in font.wrap(raw, w - 14):
+                if yy > y + h - 9:
+                    return
+                self.text(dst, line, x + 7, yy, col)
+                yy += 9
+            yy += 2
 
     # ---------------------------------------------------------------- message line and buttons
     def message_line(self, dst, view: View, now: float):
@@ -308,9 +323,12 @@ class Hud:
     def buttons(self, state: GameState, view: View) -> List[Button]:
         x, y, w, h = K.RECT_BUTTONS
         sel = state.unit(view.selected) if view.selected else None
+        mine = view.result is None and state.side_to_move == Side.HUMAN
         defs = []
         if sel is not None and sel.unit_type == UnitType.BOMBER and not state.airstrike_used[0]:
-            defs.append(("airstrike", "AIRSTRIKE", "A", True))
+            defs.append(("airstrike", "CANCEL AIM" if view.mode == "airstrike" else "AIRSTRIKE", "A", mine))
+        if view.pass_only:
+            defs.append(("pass", "PASS", "P", mine))
         defs.append(("view", "DIAMOND VIEW" if self.front_view else "FRONT VIEW", "V", self.can_change_view))
         defs.append(("restart", "RESTART", "R", True))
         bw, gap = 100, 10
@@ -338,7 +356,7 @@ class Hud:
 
     def hint_line(self, dst):
         dim = (88, 104, 146)
-        self.text(dst, "CLICK select / move    RIGHT-CLICK or ESC cancel    1-3 pick unit", 320, 336, dim, anchor="midtop", shadow=False)
+        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike", 320, 336, dim, anchor="midtop", shadow=False)
         self.text(dst, "R reset    V change view    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=False)
 
     def debug_overlay(self, dst, lines):

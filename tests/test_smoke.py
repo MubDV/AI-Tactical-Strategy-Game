@@ -76,12 +76,15 @@ def test_walls_and_units_are_not_reachable(app):
     assert (5, 1) in moves
 
 
-def test_the_ui_never_changes_the_state_itself(app):
+def test_a_click_on_a_highlighted_move_plays_exactly_the_rules_engine_action(app):
+    from tactical_game import rules
+    from tactical_game.domain import Action
     before = app.scene.state
     click_cell(app, (3, 1))
-    click_cell(app, (3, 2))                              # a highlighted move: the rules engine must apply it, not the UI
-    assert app.scene.state is before
-    assert app.scene.view.message_kind == "warn"
+    click_cell(app, (3, 2))                              # a highlighted move: the UI hands it to the rules, which apply it
+    expected = rules.apply_action(before, Action.move("H1", Position(3, 2)))
+    assert app.scene.state == expected
+    assert app.scene.state.ply == 1 and app.scene.state.side_to_move == Side.AI
 
 
 def test_right_click_and_escape_cancel_selection(app):

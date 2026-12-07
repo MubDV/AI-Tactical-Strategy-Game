@@ -1,7 +1,7 @@
-# Tactical Strategy Game: UI (lineup screen and board on the real game state)
+# Tactical Strategy Game: UI (a playable match against the AI)
 
-Person 1's part: a working window, the isometric projection and picking, the lineup screen, and the board
-drawn from the real `GameState` (Person 2's `domain`, `config`, `board`, `state`), with a polished HUD shell. All art is drawn by code, so there are no asset
+Person 1's part: a working window, the isometric projection and picking, the lineup screen, and a playable match: the board
+drawn from the real `GameState`, your moves played through Person 2's `rules.py`, and the AI's reply from Person 3's `ai/search.py` on a worker thread. All art is drawn by code, so there are no asset
 files to install. Everything follows Section 7 of the Team Supporting Document.
 
 ## Run it
@@ -14,7 +14,7 @@ python -m tactical_game --view front                 # start in the front view
 python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
 play.bat                             # Windows: double-click (or run it) to start the game
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
-python -m pytest -q                   # 70 tests (run from this folder)
+python -m pytest -q                   # 219 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).
@@ -25,9 +25,12 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Input | Action |
 | --- | --- |
 | Lineup screen: click cards or keys 1 to 5 | Pick 3 units (click order = spawn slot); right-click or Backspace undoes; Enter or the button starts |
-| Click your unit, or keys 1 to 3 | Select it; its reachable cells (green) light up. Targets and burrow landings come with `rules.py` |
-| Click a highlighted cell | Nothing yet: moves are made by the rules engine, which is not in the project yet |
-| Right-click, Esc, or click empty ground | Clear the selection |
+| Click your unit, or keys 1 to 3 | Select it; green = move, red = attack target, purple = burrow landing (all from `rules.legal_actions`) |
+| Click a highlighted cell | Play that action (move, attack or burrow). Then the AI answers |
+| A, or the AIRSTRIKE button (Bomber selected) | Aim the airstrike: click a centre; 3 random squares of its 3x3 area are hit, friends too |
+| P, or the PASS button | Pass (only offered when you have nothing else to do) |
+| End panel: Enter or R / L | Play again with the same lineup / back to the lineup screen |
+| Right-click, Esc, or click empty ground | Clear the selection (or leave the airstrike aim) |
 | R | Reset the position |
 | I | Toggle integer scaling (sharp pixels) or fill-the-window scaling |
 | V or the VIEW button | Change view: the camera glides from the diamond view up to a steep front view (and back) |
@@ -41,7 +44,12 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each diamond edge, outside points give None, painter order, N/E/S/W directions on screen |
 | M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/art*.py` | `tests/test_smoke.py`: six units in the final spawn slots, a frame draws, screenshots work |
 | Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
-| M4 (partly) selection and highlights | `ui/match_scene.py` | Reachable cells come from `pathfinding.reachable_cells`; the UI never changes the state |
+| M4 selection, highlights and playing actions | `ui/match_scene.py` | `tests/test_match_flow.py`: every highlight is a legal action, a click plays exactly `rules.apply_action`, illegal actions are refused, the state is never changed by the UI |
+| Q7 input flow (move, attack, burrow, airstrike aim, pass) | `ui/match_scene.py` | `tests/test_match_flow.py`: airstrike centres equal `rules.airstrike_centres`, escape leaves the aim, clicks are ignored while the AI thinks |
+| Q8 match controller | `ui/controller.py` | `tests/test_match_flow.py`: illegal action keeps the state, `describe` reports mover and damage |
+| Q9 AI worker thread | `ui/ai_worker.py` | `tests/test_match_flow.py`: result arrives once, cancel drops a stale result, a crashing search is reported |
+| Q6 AI panel and turn banner | `ui/hud.py` | The panel shows `explain()` of the AI's last search; the banner says AI THINKING while it runs |
+| Q10 end panel | `ui/result_pane.py` | `tests/test_match_flow.py`: a whole match is played through clicks, play again and new lineup work |
 | M6 preview (HUD shell) | `ui/hud.py` | Layout rectangles from Section 7.3 live in `ui/constants.py` |
 
 ## Files
@@ -67,7 +75,12 @@ tactical_game/
     view.py            hover, selection, slide animation, floating text
     app.py             window, main loop, scene switch (lineup -> match), screenshot mode
     lineup_scene.py    Q4: pick 3 units, seed, difficulty, start
-    match_scene.py     the board, HUD and camera on a real GameState
+    match_scene.py     the board, HUD and camera on a real GameState; clicks become actions
+    controller.py      owns the state, plays actions through rules.py, runs the AI's turn, describes what happened
+    ai_worker.py       the search on a background thread (request, poll, cancel)
+    result_pane.py     the end-of-match panel
+  rules.py             Person 2: legal actions, applying actions, capture and outcome
+  ai/                  Person 3: search (minimax, alpha-beta), evaluation, self-play, benchmark
 tests/
 ```
 
