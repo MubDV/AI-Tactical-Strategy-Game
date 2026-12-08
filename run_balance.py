@@ -2,7 +2,7 @@
 import argparse
 import time
 
-from tactical_game.ai import selfplay
+from tactical_game import selfplay
 
 
 def main() -> None:
