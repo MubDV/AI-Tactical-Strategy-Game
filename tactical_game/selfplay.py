@@ -26,7 +26,7 @@ from tactical_game import rules
 from tactical_game.config import GameConfig
 from tactical_game.domain import Side, UnitType
 from tactical_game.state import GameState, initial_state
-from tactical_game.ai.evaluation import (
+from tactical_game.evaluation import (
     DEFAULT_WEIGHTS,
     TERM_NAMES,
     EvaluationWeights,
