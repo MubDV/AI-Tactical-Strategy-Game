@@ -9,13 +9,13 @@ import pytest
 from tactical_game import rules
 from tactical_game.domain import (Action, ActionKind, GameResult, Position, Reason,
                                   SearchCancelled, Side)
-from tactical_game.ai.benchmark import (build_scenarios, plot_benchmark,
+from tactical_game.benchmark import (build_scenarios, plot_benchmark,
                                         random_playout_states, run_benchmark,
                                         save_results)
-from tactical_game.ai.selfplay import run_selfplay, save_selfplay, tune_weights
-from tactical_game.ai.evaluation import (TERMINAL_WIN_SCORE, Evaluator,
+from tactical_game.selfplay import run_selfplay, save_selfplay, tune_weights
+from tactical_game.evaluation import (TERMINAL_WIN_SCORE, Evaluator,
                                          max_heuristic_bound, terminal_score)
-from tactical_game.ai.search import (AIRSTRIKE_MIN_GAIN, MAX_DEPTH, airstrike_net_gain, SearchConfig, candidate_actions,
+from tactical_game.search import (AIRSTRIKE_MIN_GAIN, MAX_DEPTH, airstrike_net_gain, SearchConfig, candidate_actions,
                                      choose_action, choose_action_alphabeta,
                                      choose_action_minimax, explain)
 from ai_helpers import A, BOMBER, SCOUT, SNIPER, TANK, unit
