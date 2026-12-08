@@ -19,7 +19,7 @@ from typing import Optional
 from tactical_game import rules
 from tactical_game.domain import Action, ActionKind, SearchCancelled, Side
 from tactical_game.state import GameState
-from tactical_game.ai.evaluation import Evaluator, terminal_score
+from tactical_game.evaluation import Evaluator, terminal_score
 
 MIN_DEPTH, MAX_DEPTH = 1, 6
 AIRSTRIKE_MIN_GAIN = 3.0        # strike only if expected net damage is at least this
