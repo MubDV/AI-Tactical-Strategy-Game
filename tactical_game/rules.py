@@ -26,8 +26,8 @@ from tactical_game.board import Board
 from tactical_game.config import GameConfig, PROFILES
 from tactical_game.domain import (BOARD_SIZE, Action, ActionKind, Direction, GameResult, Position,
                     Reason, RuleViolation, Side, Terrain, Unit, UnitType)
-from tactical_game.pathfinding import reachable_cells
-from tactical_game.state import GameState, side_index
+from tactical_game.pathfinding import reachable_cells, shortest_distance   # shortest_distance: the AI's heuristic calls it
+from tactical_game.state import GameState, ai_lineup, initial_state, side_index   # the Rules API in the contract lists these here
 
 # The ply limit lives here as a module variable so the --debug flag (--ply-limit N)
 # and the tests can make it short. By default it is the number from GameConfig.
@@ -193,7 +193,7 @@ def facing_after_move(origin: Position, dest: Position) -> Direction:
     return Direction.E if col_change > 0 else Direction.W   # straight sideways or diagonal
 
 
-def _airstrike_area(centre: Position) -> list:
+def airstrike_area(centre: Position) -> list:
     """The 3x3 area around the centre, clipped to the board (4 to 9 cells), row-major."""
     area = []
     for row_change in (-1, 0, 1):
@@ -202,6 +202,9 @@ def _airstrike_area(centre: Position) -> list:
             if cell.in_bounds():
                 area.append(cell)
     return area
+
+
+_airstrike_area = airstrike_area            # the old private name still works
 
 
 def airstrike_squares(state: GameState, centre: Position) -> list:

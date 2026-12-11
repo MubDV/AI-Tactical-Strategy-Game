@@ -1,8 +1,18 @@
-# Tactical Strategy Game: UI (a playable match against the AI)
+# AI Tactical Strategy Game
 
-Person 1's part: a working window, the isometric projection and picking, the lineup screen, and a playable match: the board
-drawn from the real `GameState`, your moves played through Person 2's `rules.py`, and the AI's reply from Person 3's `search.py` on a worker thread. All art is drawn by code, so there are no asset
-files to install. Everything follows Section 7 of the Team Supporting Document.
+By MSA Triad: Mubashir (UI and integration), Anas (rules engine), Sukaina (AI). A human plays against an AI on an 8x8
+isometric board: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
+and explains its choices on screen. All art is drawn by code, so there are no asset files to install.
+
+| Part | Read | Code |
+| --- | --- | --- |
+| Rules, units, data structures (Person 2) | [docs/RULES.md](docs/RULES.md) | `tactical_game/rules.py`, `config.py`, `state.py`, `board.py`, `pathfinding.py`, `domain.py` |
+| AI, benchmark and balance results (Person 3) | [docs/AI.md](docs/AI.md), [results/RESULTS.md](results/RESULTS.md) | `tactical_game/search.py`, `evaluation.py`, `selfplay.py`, `benchmark.py` |
+| UI and integration (Person 1) | this file | `tactical_game/ui/` |
+| Asset list with source and licence | [ASSETS.md](ASSETS.md) | `tactical_game/ui/assets/manifest.json` |
+
+The UI never decides legality: it draws what `rules.legal_actions` returns, plays the clicked action with `rules.apply_action`,
+and shows a `RuleViolation` as a message. Everything follows Section 7 of the Team Supporting Document.
 
 ## Run it
 
@@ -16,8 +26,16 @@ play.bat                             # Windows: double-click (or run it) to star
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 234 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 239 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
+
+### One-file app (no Python needed)
+
+* **Windows:** open the **Actions** tab on GitHub, run **Build Windows exe** (it also runs on every push to `main`), and download
+  `AITacticalGame-windows` from the run page. Or build it yourself on a Windows machine with Python: double-click `build_exe.bat`
+  and take `dist\AITacticalGame.exe`.
+* **Linux / macOS:** `./build_exe.sh` gives `dist/AITacticalGame`.
+* The recipe is `packaging/tactical_game.spec`; the app name is set at its top.
 
 Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).
 Python 3.11 or newer, pygame 2.5 or newer.

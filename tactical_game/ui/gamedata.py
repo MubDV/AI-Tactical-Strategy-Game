@@ -11,7 +11,7 @@ from typing import Optional, Tuple
 from tactical_game.board import Board
 from tactical_game.config import PROFILES, GameConfig
 from tactical_game.domain import BOARD_SIZE, Direction, Position, Side, Terrain, UnitType
-from tactical_game.rules import _airstrike_area      # the rules' own 3x3 area; ask Person 2 to make it public
+from tactical_game.rules import airstrike_area as _airstrike_area      # the rules' own 3x3 area
 
 Cell = Tuple[int, int]                       # (row, col), each 0-7, row 0 at the top
 
