@@ -17,10 +17,8 @@ from tactical_game.state import GameState
 
 from . import constants as K
 from . import projection as P
-from .camera import smoothstep
 from .controller import MatchController, Played, describe, result_text
 from .gamedata import NAMES, cell_of, position_of
-from .ground import HAVE_NUMPY
 from .projection import grid_to_screen, screen_to_grid
 from .photo import PhotoMode, drag_deltas
 from .result_pane import ResultPane
@@ -36,6 +34,9 @@ def _count(n: int, word: str) -> str:
 
 
 class MatchScene:
+    uses_world = True                                               # the app shows the renderer's 3D picture behind the HUD
+    native_shot = True                                              # F12 re-renders that picture at the screenshot size
+
     def __init__(self, app, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
                  front_view: bool = False, controller: Optional[MatchController] = None):
         self.app = app
@@ -45,15 +46,10 @@ class MatchScene:
         self.over_at: Optional[float] = None
         self._stall_shown: Optional[str] = None
         self.view = View()
-        self.photo = PhotoMode()                                    # the free camera (C)
+        self.photo = PhotoMode(front_view)                          # the camera rig: V swaps the views, C is photo mode (free camera)
         self._drag = None                                           # (button, dragged?) while a photo-mode mouse drag is on
-        # camera: 0 = diamond view, 1 = front view. `cam_t` moves towards `cam_target` over VIEW_SECONDS and is eased.
-        self.cam_target = 0.0
-        self.cam_t = 0.0
         self._cam_last = None
-        if front_view and HAVE_NUMPY:
-            self.cam_target = self.cam_t = 1.0
-        P.set_blend(smoothstep(self.cam_t))
+        P.set_camera(self.photo.update(0.0))
         self.view.say("Click one of your units.", 0.0)
 
     @property
@@ -63,56 +59,37 @@ class MatchScene:
     def close(self):
         self.ctl.close()
 
-    # ---------------------------------------------------------------- the camera (diamond view <-> front view)
+    # ---------------------------------------------------------------- the camera (diamond view <-> front view, photo mode)
     def toggle_view(self):
-        """V: diamond view <-> front view (in photo mode the free camera glides between the same two views)."""
-        if not HAVE_NUMPY:
-            self.view.say("Changing the view needs numpy: pip install numpy", self.app.now(), "warn")
-            return
-        if self.photo.active:
-            self.photo.leaving = False
-            self.photo.go_preset(not self.photo.at_front)
-            front = self.photo.at_front
-        else:
-            self.cam_target = 1.0 - self.cam_target
-            front = self.cam_target >= 0.5
+        """V: diamond view <-> front view (the camera glides; in photo mode it glides between the same two views)."""
+        self.photo.leaving = False if self.photo.active else self.photo.leaving
+        self.photo.go_preset(not self.photo.at_front)
+        front = self.photo.at_front
         self.view.say("Front view. Press V to go back to the diamond view." if front else "Diamond view.", self.app.now())
 
     def toggle_photo(self):
         """C / PHOTO MODE button: a free camera that orbits, tilts, zooms and pans while the game keeps running."""
         now = self.app.now()
-        if not HAVE_NUMPY:
-            self.view.say("Photo mode needs numpy: pip install numpy", now, "warn")
-            return
         ph = self.photo
         if ph.active and not ph.leaving:
-            front = ph.at_front
-            self.cam_target = self.cam_t = 1.0 if front else 0.0      # the normal view it settles back into
             ph.hud_hidden = False
-            ph.leave(front)
+            ph.leave(ph.at_front)
             self.view.say("Photo mode off.", now)
         else:
             ph.enter(P.CAM)
             self.view.say("Photo mode: arrows orbit and tilt, +/- zoom, Shift+arrows pan, H hides the HUD.", now)
 
     def update_camera(self, now: float):
-        """Moves the shared camera a little towards the wanted view (called once per frame)."""
+        """Moves the shared camera a little towards its target (called once per frame)."""
         dt = 0.0 if self._cam_last is None else max(0.0, min(0.1, now - self._cam_last))
         self._cam_last = now
         if self.photo.active:
             self._photo_keys(dt)
-            P.set_camera(self.photo.update(dt))
-            return
-        step = dt / K.VIEW_SECONDS
-        if self.cam_t < self.cam_target:
-            self.cam_t = min(self.cam_target, self.cam_t + step)
-        elif self.cam_t > self.cam_target:
-            self.cam_t = max(self.cam_target, self.cam_t - step)
-        P.set_blend(smoothstep(self.cam_t))
+        P.set_camera(self.photo.update(dt))
 
     @property
     def front_view(self) -> bool:
-        return self.photo.at_front if self.photo.active else self.cam_target >= 0.5
+        return self.photo.at_front
 
     def _photo_keys(self, dt: float):
         """Held keys move the free camera (arrows: orbit and tilt; Shift + arrows: pan; + and -: zoom)."""
@@ -256,8 +233,8 @@ class MatchScene:
             dist = abs(a[0] - b[0]) + abs(a[1] - b[1])
             v.slides[uid] = Slide([a, b], now, min(0.45, 0.13 + 0.07 * dist))
         for h in fx.hits:
-            sx, sy = grid_to_screen(h.unit.pos.row, h.unit.pos.col)
-            v.texts.append(FloatText(f"-{h.damage}", HURT if h.unit.side == Side.HUMAN else DEALT, (sx, sy - 24), now, 1.0))
+            sx, sy = grid_to_screen(h.unit.pos.row, h.unit.pos.col, 1.1)
+            v.texts.append(FloatText(f"-{h.damage}", HURT if h.unit.side == Side.HUMAN else DEALT, (sx, sy - 6), now, 1.0))
             v.flashes.append(Flash(h.unit.id, now))
             if h.died:
                 v.ghosts.append(Ghost(h.unit, now))
@@ -327,7 +304,7 @@ class MatchScene:
             if rect.collidepoint(pt):
                 self._select_by_index(i)
                 return
-        cell = screen_to_grid(lx, ly)
+        cell = self.pick_cell(lx, ly)
         if cell is not None:
             self.click_cell(cell)
 
@@ -383,9 +360,27 @@ class MatchScene:
         return True
 
     # ---------------------------------------------------------------- frame
+    def pick_cell(self, lx: float, ly: float):
+        """The cell a click at this screen point means. The ground cell under the point wins when it has an action (a move, an
+        attack, a strike); otherwise a unit's body is picked, so a unit can be clicked on its head as well as on its feet."""
+        cell = screen_to_grid(lx, ly)
+        opts = self.view.options
+        if cell is not None and opts and cell in opts.actions:
+            return cell
+        best = None
+        for uid, (x0, y0, x1, y1) in self.app.renderer.unit_boxes.items():
+            if x0 <= lx <= x1 and y0 <= ly <= y1:
+                u = self.state.unit(uid)
+                if u is None:
+                    continue
+                d = (lx - (x0 + x1) / 2) ** 2 + (ly - (y0 + y1) / 2) ** 2
+                if best is None or d < best[0]:
+                    best = (d, cell_of(u.pos))
+        return best[1] if best else cell
+
     def hover_cell(self):
         m = self.app.mouse_logical
-        return None if m is None else screen_to_grid(*m)
+        return None if m is None else self.pick_cell(*m)
 
     def _result_visible(self, now: float) -> bool:
         return self.over_at is not None and now - self.over_at >= RESULT_DELAY
@@ -417,7 +412,7 @@ class MatchScene:
         self.view.prune(now)
         self.update(now)
         app.hud.photo = self.photo.active and not self.photo.leaving
-        app.hud.can_photo = HAVE_NUMPY
+        app.hud.can_photo = True
         self.view.hover = self.hover_cell()
         app.renderer.draw(dst, self.state, self.view, now)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None

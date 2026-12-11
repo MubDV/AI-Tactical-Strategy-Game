@@ -1,67 +1,44 @@
 """Projection and picking (Q2). The functions here use the current camera (see camera.py).
 
-In the diamond view (the default) a tile centre sits at
-    x = OX + (col - row) * TW / 2
-    y = OY + (col + row) * TH / 2
-North (row - 1) points up-right on screen, East down-right, South down-left, West up-left.
-In the front view North is up, East is right. `set_blend` moves the camera between the two.
+A board cell (row, col) sits at x = col - 3.5 (East), y = 3.5 - row (North) in tiles. The shared camera `CAM` is a real
+3D perspective camera; picking intersects the ray under the mouse with the ground plane, so it is exact at every
+camera setting (the diamond view, the front view and everything photo mode can reach).
 """
 from __future__ import annotations
 
 import math
 from typing import Optional, Tuple
 
-from .camera import Camera
-from .constants import BOARD_N, OX, OY, TH, TW
+from .camera import Camera, diamond_camera
+from .constants import BOARD_N
 
-CAM = Camera(0.0)
-
-
-def set_blend(e: float) -> Camera:
-    """Move the shared camera to blend e (0 = diamond view, 1 = front view) and return it."""
-    global CAM
-    e = max(0.0, min(1.0, float(e)))
-    if e != CAM.e or CAM.free or CAM.pan != (0.0, 0.0):
-        CAM = Camera(e)
-    return CAM
+CAM: Camera = diamond_camera()
 
 
 def set_camera(cam: Camera) -> Camera:
-    """Install any camera (the photo-mode free camera) as the shared one."""
+    """Install the camera every drawing and picking function uses."""
     global CAM
     CAM = cam
     return CAM
 
 
-def grid_to_screen(row: float, col: float) -> Tuple[float, float]:
-    """Pixel position of the centre of tile (row, col). Floats are fine (used for slides)."""
-    return CAM.ground(row, col)
+def grid_to_screen(row: float, col: float, z: float = 0.0) -> Tuple[float, float]:
+    """Pixel position of the centre of tile (row, col) (floats are fine, used for slides), z tiles above the ground."""
+    return CAM.ground(row, col, z)
 
 
-def tile_polygon(row: int, col: int):
-    """The four corners of a tile: back corner, then clockwise (top, right, bottom, left in the diamond view)."""
-    if CAM.is_iso:
-        x, y = OX + (col - row) * TW / 2, OY + (col + row) * TH / 2
-        return [(x, y - TH / 2), (x + TW / 2, y), (x, y + TH / 2), (x - TW / 2, y)]
+def tile_polygon(row: int, col: int, z: float = 0.0):
+    """The four corners of a tile on the ground, as screen points."""
     g = CAM.ground
-    return [g(row - 0.5, col - 0.5), g(row - 0.5, col + 0.5), g(row + 0.5, col + 0.5), g(row + 0.5, col - 0.5)]
+    return [g(row - 0.5, col - 0.5, z), g(row - 0.5, col + 0.5, z), g(row + 0.5, col + 0.5, z), g(row + 0.5, col - 0.5, z)]
 
 
 def screen_to_grid(x: float, y: float) -> Optional[Tuple[int, int]]:
-    """Exact inverse of the tile-centre formula: the tile under a screen point, or None off the board.
-
-    Diamond view: rounding each grid coordinate selects exactly the diamond around a tile centre,
-    because |dc - dr| + |dc + dr| = 2 * max(|dc|, |dr|). Other views use the camera's closed-form inverse.
-    """
-    if CAM.is_iso:
-        dx, dy = x - OX, y - OY
-        col = math.floor((dy / (TH / 2) + dx / (TW / 2)) / 2 + 0.5)
-        row = math.floor((dy / (TH / 2) - dx / (TW / 2)) / 2 + 0.5)
-    else:
-        rc = CAM.inverse(x, y)
-        if rc is None:
-            return None
-        row, col = math.floor(rc[0] + 0.5), math.floor(rc[1] + 0.5)
+    """The tile under a screen point, or None off the board (exact inverse of `grid_to_screen`)."""
+    rc = CAM.inverse(x, y)
+    if rc is None:
+        return None
+    row, col = math.floor(rc[0] + 0.5), math.floor(rc[1] + 0.5)
     if 0 <= row < BOARD_N and 0 <= col < BOARD_N:
         return row, col
     return None

@@ -1,8 +1,8 @@
 # Ground Zero
 
 An AI tactical strategy game. A human plays against an AI on an 8x8
-isometric board: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
-and explains its choices on screen. All art is drawn by code, so there are no asset files to install.
+board in a low-poly 3D meadow: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
+and explains its choices on screen. Every model is built by code, so there are no asset files to install.
 
 | Part | Read | Code |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ play.bat                             # Windows: double-click (or run it) to star
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 252 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 272 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 ### One-file app (no Python needed)
@@ -63,8 +63,8 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Milestone | Where | Check |
 | --- | --- | --- |
 | M1 window, logical surface, letterbox, clock | `ui/app.py`, `ui/scaling.py` | `tests/test_scaling.py`: round trip for 7 window sizes, clicks on the black bars are rejected |
-| M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each diamond edge, outside points give None, painter order, N/E/S/W directions on screen |
-| M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/art*.py` | `tests/test_smoke.py`: six units in the final spawn slots, a frame draws, screenshots work |
+| M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each tile corner, outside points give None, painter order, N/E/S/W directions on screen, zoom and pan keep the models the same shape |
+| M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/world.py`, `ui/models.py`, `ui/scene3d.py` | `tests/test_smoke.py`, `tests/test_3d.py`: six units in the final spawn slots, a frame draws, every model is well formed and draws in both team colours, screenshots work |
 | Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
 | M4 selection, highlights and playing actions | `ui/match_scene.py` | `tests/test_match_flow.py`: every highlight is a legal action, a click plays exactly `rules.apply_action`, illegal actions are refused, the state is never changed by the UI |
 | Q7 input flow (move, attack, burrow, airstrike aim, pass) | `ui/match_scene.py` | `tests/test_match_flow.py`: airstrike centres equal `rules.airstrike_centres`, escape leaves the aim, clicks are ignored while the AI thinks |
@@ -74,7 +74,7 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Q10 end panel | `ui/result_pane.py` | `tests/test_match_flow.py`: a whole match is played through clicks, play again and new lineup work |
 | Q5 airstrike preview and last-action overlay | `ui/renderer.py`, `ui/match_scene.py` | `tests/test_extras.py`: hover numbers equal `rules.airstrike_expected_damage`, friendly units are flagged, every action leaves a dashed trail for about a second, struck squares are outlined |
 | Q6 message line | `ui/hud.py` | `tests/test_extras.py`: notices for a few seconds, then the last action of each side (YOU / AI) |
-| Q3 asset manifest | `ui/assets.py`, `ui/assets/manifest.json`, `ASSETS.md` | `tests/test_extras.py`: manifest valid, a missing file is named, tiles and sprites are cached and scaled with nearest neighbour, lettered fallback shape |
+| Q3 asset manifest | `ui/assets.py`, `ui/assets/manifest.json`, `ASSETS.md` | `tests/test_extras.py`: manifest valid, a missing file is named, tiles and unit pictures are cached and scaled with nearest neighbour, lettered fallback shape |
 | Q11 `--debug`, `--ply-limit N`, asset list | `ui/app.py` | `tests/test_extras.py`: validation switches on, the limit reaches the rules, the HUD and the end panel, a match ends on the limit |
 | M6 preview (HUD shell) | `ui/hud.py` | Layout rectangles from Section 7.3 live in `ui/constants.py` |
 
@@ -85,20 +85,19 @@ tactical_game/
   __main__.py          python -m tactical_game
   ui/
     constants.py       every number: sizes, layout rectangles, palette (change values here only)
-    camera.py          the one camera behind both views: diamond (yaw 45) and front (steep pitch + a little perspective), exact inverse;
-                       also the free camera of photo mode (any yaw, pitch, zoom, pan)
-    photo.py           photo mode: the free camera's controls, smoothing and presets
+    camera.py          the 3D perspective camera (yaw, pitch, zoom, pan) with an exact ground-plane inverse for picking
+    photo.py           the camera rig: smooth glide between the two views, and photo mode (free camera)
     projection.py      grid <-> screen, picking and painter order through the current camera
-    ground.py          the board ground for any camera angle (warps the tile textures), soil slab, shadow
     scaling.py         letterbox viewport and window <-> logical mouse mapping
     gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
-    art.py             caches sprites, highlights, markers
-    art_terrain.py     grass, forest floor, rock floor, board slab, mountains, pines, HQ and flag
-    art_units.py       five unit types x two teams (Tank has four facings), helicopter rotor
-    art_top.py         front-view sprites: Tank, Bomber, HQ and mountains redrawn from above; crisp scaling for the rest
+    models.py          the low-poly 3D models: pines, trees, bushes, boulders, cabins with flags, the five units
+    scene3d.py         the small software 3D renderer: lighting, back-face culling, depth sorting, polygon fill
+    world.py           the meadow: checkered lawn, props on the board, scenery around it, sky, hills, shadows, flowers
+    art.py             HUD highlight swatches and the unit icons (rendered from the 3D models)
+    art_terrain.py     48x24 terrain swatches for the HUD legend and the plain menu backdrop
     font.py            built-in 5x7 pixel font (no font file, no licence)
-    gfx.py             colour maths, isometric box, outline helpers
-    renderer.py        painter-order drawing, highlights, HP bars, floating text, props that fade when they hide something
+    gfx.py             colour maths and outline helpers
+    renderer.py        draws the 3D picture (props and units sorted together), ground highlights and shadows, HP bars, floating text
     hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
     view.py            hover, selection, slide animation, floating text
     app.py             window, main loop, scene switch (lineup -> match), screenshot mode
@@ -117,28 +116,27 @@ tests/
 ## Look and feel decisions
 
 * Humans stand on a circle ring and the AI on a diamond ring, so the teams differ by shape and not only by colour.
-* Tall props (mountains, trees) fade to see-through when a unit or a highlighted cell is hidden behind them.
-* Every wall and tree is drawn from the same painter order as the units, so a unit walks behind a mountain and in front of a tree correctly.
-* HP bars show one divider per hit point. Hover a unit to see its HP number.
-* The Tank draws its barrel in its facing direction and an arrow at its feet. Facing follows the final rule: a diagonal destination faces east or west by the column change.
-* The 640x360 surface is scaled with nearest neighbour; integer scale is the default so every pixel is the same size.
+* Everything on the board is a real 3D model placed in the world, never a flat picture that follows the camera. Orbiting, tilting,
+  zooming or panning only moves the camera: a unit keeps its size, shape and the way it faces.
+* One fixed warm sun lights every model (flat shaded, so the low-poly facets show) and throws the soft long shadows to the lower left.
+* Walls are big faceted boulders with grass caps, cover is a stand of stacked-cone pines, and each base is a wooden cabin with a team flag
+  (blue for you, red for the AI). Units face the way they walk; the Tank faces its real facing.
+* HP bars show one divider per hit point. Hover a unit to see its HP number. A unit can be clicked on its body, not only its feet.
+* The 3D picture is drawn at twice the HUD's 640x360 size and the HUD is drawn on top at 640x360, so the models are sharp and the text stays blocky.
 
 ## Art
 
-All art is drawn by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. Art can still be
-swapped later by replacing `art_terrain.py` and `art_units.py`; the renderer only needs a `(surface, anchor)` pair per sprite.
+Everything is built by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. To use real
+models later, replace `ui/models.py`: the renderer only needs a mesh (vertices, faces, colours) per model.
 
 ## The two views
 
-The default is the diamond view, drawn exactly as before. Press **V** and the camera glides up and round
-into the front view: North is up, East is right, and the far edge of the board is a little narrower than the near edge. Standing
-figures, pines and bushes are the same art scaled to the smaller tiles; the Tank, Bomber, HQ and mountains are redrawn from
-above and cross-fade in during the move. Clicking works at every moment of the animation because picking uses the camera's
-exact inverse.
+The default is the diamond view. Press **V** and the camera glides up and round into the front view: North is up, East is right.
+The models are the same in both; only the camera moves. Clicking works at every moment because picking intersects the mouse ray
+with the ground, which is exact for any camera.
 
-Knobs (all in `ui/constants.py`): `TOP_PITCH_DEG` (camera elevation of the front view, 30 is the diamond view, 90 is straight down),
-`TOP_PERSPECTIVE`, `TOP_TILE` (tile size), `TOP_CY` (vertical position), `TOP_SLAB` (soil thickness) and `VIEW_SECONDS`.
-The change-view animation needs numpy; without it the game still runs in the diamond view and the button says so.
+Knobs (all in `ui/constants.py`): `CAM_DIST`, `CAM_PX_PER_TILE`, `CAM_CX` / `CAM_CY` (where the board sits), `WORLD_SCALE` (the 3D
+picture is drawn at this many times the HUD size) and `VIEW_SECONDS`. The two presets are at the top of `ui/photo.py`.
 
 ## Photo mode
 
@@ -155,4 +153,4 @@ tiles and units, because picking uses the free camera's exact inverse. Press **C
 | H | Hide / show the HUD (a clean picture for recording) |
 | F12 | Save a 1920x1080 picture to `screenshots/` |
 
-A right click without a drag still clears the selection. Limits and speeds are at the top of `ui/photo.py`. Photo mode needs numpy.
+A right click without a drag still clears the selection. Limits and speeds are at the top of `ui/photo.py`.

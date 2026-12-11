@@ -23,7 +23,6 @@ from . import constants as K
 from .art import Art
 from .assets import AssetManager
 from .gamedata import LETTERS
-from .ground import HAVE_NUMPY
 from .hud import Hud
 from .lineup_scene import LineupScene
 from .match_scene import MatchScene
@@ -53,7 +52,8 @@ class App:
         pygame.display.set_caption(TITLE)
         self.size = (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
         self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
-        self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H)).convert()
+        self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)     # HUD and overlays (transparent)
+        self.world_surface = None             # the 3D picture behind it (set by the match scene each frame)
         self.clock = pygame.time.Clock()
         self.integer_scale = True
         self.fullscreen = False
@@ -63,8 +63,7 @@ class App:
         self._frame_ms: list = []
         self._last_ai_result = None
         self.art = Art()
-        if HAVE_NUMPY:
-            self.art.warm_up()
+        self.art.warm_up()
         self.assets = AssetManager(self.art)
         for problem in self.assets.problems:                    # Q3: name anything the manifest lists but cannot find
             print("asset warning:", problem, file=sys.stderr)
@@ -153,7 +152,11 @@ class App:
 
     # ---------------------------------------------------------------- frame
     def draw_frame(self, now: float):
+        self.logical.fill((0, 0, 0, 0))
+        self.world_surface = None
         self.scene.draw(self.logical, now)
+        if getattr(self.scene, "uses_world", False):
+            self.world_surface = self.renderer.world_surf
         if self.want_shot:
             self.want_shot = False
             self.save_shot(now)
@@ -172,7 +175,7 @@ class App:
         try:
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, datetime.datetime.now().strftime("ground_zero_%Y%m%d_%H%M%S_%f")[:-3] + ".png")
-            pygame.image.save(pygame.transform.scale(self.logical, (K.LOGICAL_W * scale, K.LOGICAL_H * scale)), path)
+            pygame.image.save(self.compose(scale), path)
             msg, kind = f"Saved {path}", "info"
         except (OSError, pygame.error) as err:
             msg, kind = f"Could not save the screenshot: {err}", "warn"
@@ -182,14 +185,33 @@ class App:
         print(msg, flush=True)
         return path if kind == "info" else None
 
+    def compose(self, scale: int, size=None) -> pygame.Surface:
+        """The finished picture at `scale` times the logical size (or `size`): the 3D world drawn natively at that size when
+        a match is on screen, with the HUD and overlays (drawn at the logical size) on top, enlarged without smoothing."""
+        w, h = size or (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
+        out = pygame.Surface((w, h))
+        if self.world_surface is not None:
+            ws = self.world_surface
+            if ws.get_size() != (w, h):
+                if w == K.LOGICAL_W * 3 and getattr(self.scene, "native_shot", False):
+                    ws = self.renderer.render_world(3)                         # F12: a true 1920x1080 render
+                elif w % ws.get_width() == 0 and h % ws.get_height() == 0:
+                    ws = pygame.transform.scale(ws, (w, h))
+                else:
+                    ws = pygame.transform.smoothscale(ws, (w, h))
+            out.blit(ws, (0, 0))
+        else:
+            out.fill((4, 6, 12))
+        over = self.logical
+        if over.get_size() != (w, h):
+            over = pygame.transform.scale(over, (w, h))                      # nearest neighbour: keeps pixels sharp
+        out.blit(over, (0, 0))
+        return out
+
     def present(self):
         vp = self.viewport
         self.window.fill((4, 6, 12))
-        if vp.w == K.LOGICAL_W and vp.h == K.LOGICAL_H:
-            self.window.blit(self.logical, (vp.x, vp.y))
-        else:
-            scaled = pygame.transform.scale(self.logical, (vp.w, vp.h))   # nearest neighbour: keeps pixels sharp
-            self.window.blit(scaled, (vp.x, vp.y))
+        self.window.blit(self.compose(1, (vp.w, vp.h)), (vp.x, vp.y))
         pygame.display.flip()
 
     def report_debug(self, dt: float):
@@ -232,7 +254,7 @@ class App:
             self.handle_click(*click)
         for i in range(frames):
             self.draw_frame(now + i / 60.0)
-        pygame.image.save(pygame.transform.scale(self.logical, (K.LOGICAL_W * scale, K.LOGICAL_H * scale)), path)
+        pygame.image.save(self.compose(scale), path)
 
 
 def set_ply_limit(n: int):

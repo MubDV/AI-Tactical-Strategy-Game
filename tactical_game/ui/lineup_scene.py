@@ -34,6 +34,8 @@ RECT_START = pygame.Rect(220, 308, 200, 24)
 
 
 class LineupScene:
+    uses_world = True                                               # the meadow backdrop (see BoardRenderer.draw_backdrop)
+
     def __init__(self, app, picks: Optional[List[UnitType]] = None, seed_text: str = "", difficulty: str = "hard"):
         self.app = app
         self.picks: List[UnitType] = list(picks or [])
@@ -128,7 +130,10 @@ class LineupScene:
     # ---------------------------------------------------------------- drawing
     def draw(self, dst: pygame.Surface, now: float):
         app, hud = self.app, self.app.hud
-        dst.blit(app.art.bg_plain, (0, 0))
+        app.renderer.draw_backdrop(now)                         # the meadow behind the menu, slowly circling
+        dim = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)
+        dim.fill((8, 14, 30, 120))
+        dst.blit(dim, (0, 0))
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
         hud.text(dst, "CHOOSE YOUR TEAM", K.LOGICAL_W // 2, 14, (255, 255, 255), 2, "midtop")
         hud.text(dst, "GROUND ZERO", 10, 6, K.ACCENT)
@@ -143,7 +148,7 @@ class LineupScene:
         if self.message and age < 3.0:
             hud.text(dst, self.message, K.LOGICAL_W // 2, 296 + 36, K.ACCENT, anchor="midtop")
         hud.text(dst, "1-5 pick units    RIGHT-CLICK or BACKSPACE undo    ENTER start    I pixel scaling    F11 fullscreen",
-                 K.LOGICAL_W // 2, 347, (88, 104, 146), anchor="midtop", shadow=False)
+                 K.LOGICAL_W // 2, 347, (200, 214, 245), anchor="midtop")
 
     def _card(self, dst, rect: pygame.Rect, unit_type: UnitType, mouse, now: float):
         hud = self.app.hud

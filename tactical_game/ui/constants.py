@@ -6,20 +6,17 @@ Change a value here, never inside a drawing function.
 LOGICAL_W, LOGICAL_H = 640, 360
 FPS = 60
 
-# Isometric tiles and board placement (Section 7.4).
+# The 3D world is drawn at WORLD_SCALE times the logical size (the HUD stays at 640x360), then scaled to the window.
+WORLD_SCALE = 2
 BOARD_N = 8
-TW, TH = 48, 24          # tile diamond width and height
-OX, OY = 320, 66         # screen position of the centre of tile (0, 0)
-SLAB_DEPTH = 11          # thickness of the board "slab" under the tiles
+TW, TH = 48, 24          # size of the small ground-tile picture used on the HUD legend and the asset lookup
 
-# The second ("front") view: the same board seen from a steep angle with a little perspective.
-# The camera glides between the diamond view and this one (see camera.py).
-VIEW_SECONDS = 0.95      # length of the change-view animation
-TOP_PITCH_DEG = 70.0     # camera elevation of the front view (30 = the diamond view, 90 = straight down)
-TOP_PERSPECTIVE = 0.05  # 0 = no perspective; larger = the far edge of the board is narrower
-TOP_TILE = 29.5          # width in pixels of a tile at the middle of the board in the front view
-TOP_CY = 144.0           # screen y of the centre of the board in the front view
-TOP_SLAB = 0.6           # thickness of the soil slab in the front view, in tiles
+# The camera (camera.py): distance, how many logical pixels one tile is at the middle of the board, and where the
+# board centre sits on the 640x360 screen (between the side panels and above the message line).
+CAM_DIST = 26.0
+CAM_PX_PER_TILE = 34.0
+CAM_CX, CAM_CY = 320.0, 152.0
+VIEW_SECONDS = 0.95      # about how long the change-view glide takes
 
 # Layout rectangles (x, y, w, h) from Section 7.3.
 RECT_TOPBAR = (0, 0, 640, 28)

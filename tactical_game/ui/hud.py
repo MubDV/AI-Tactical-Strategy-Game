@@ -46,8 +46,6 @@ class Hud:
             Terrain.COVER: pygame.transform.scale(T.make_ground_tile("forest", 0, 1), (30, 15)),
             Terrain.WALL: pygame.transform.scale(T.make_ground_tile("rock", 0, 1), (30, 15)),
         }
-        self.pine_icon = pygame.transform.scale(art.pines[0][0], (13, 20))
-        self.rock_icon = pygame.transform.scale(art.rocks[0][0], (28, 31))
 
     # ---------------------------------------------------------------- building blocks
     def panel(self, dst, rect, title: Optional[str] = None, accent=None, alpha=236):
@@ -378,13 +376,13 @@ class Hud:
             dst.blit(s, s.get_rect(midbottom=(320, 352)))
 
     def hint_line(self, dst):
-        dim = (88, 104, 146)
+        dim = (232, 240, 255)
         if self.photo:
-            self.text(dst, "ARROWS orbit + tilt    SHIFT+ARROWS pan    + / - or WHEEL zoom    RIGHT-DRAG orbit    MIDDLE-DRAG pan", 320, 336, dim, anchor="midtop", shadow=False)
-            self.text(dst, "V diamond / front    0 reset    H hide HUD    F12 screenshot    C leave photo mode", 320, 347, dim, anchor="midtop", shadow=False)
+            self.text(dst, "ARROWS orbit + tilt    SHIFT+ARROWS pan    + / - or WHEEL zoom    RIGHT-DRAG orbit    MIDDLE-DRAG pan", 320, 336, dim, anchor="midtop", shadow=True)
+            self.text(dst, "V diamond / front    0 reset    H hide HUD    F12 screenshot    C leave photo mode", 320, 347, dim, anchor="midtop", shadow=True)
             return
-        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike", 320, 336, dim, anchor="midtop", shadow=False)
-        self.text(dst, "R reset    V change view    C photo mode    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=False)
+        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike", 320, 336, dim, anchor="midtop", shadow=True)
+        self.text(dst, "R reset    V change view    C photo mode    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=True)
 
     def debug_overlay(self, dst, lines):
         w = max(font.text_width(l) for l in lines) + 8

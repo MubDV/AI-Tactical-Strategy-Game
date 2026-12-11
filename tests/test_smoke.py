@@ -39,9 +39,11 @@ def click_cell(app, cell):
 def test_frame_draws_and_the_logical_surface_has_the_right_size(app):
     app.draw_frame(1.0)
     assert app.logical.get_size() == (K.LOGICAL_W, K.LOGICAL_H)
-    # the board region is not blank: tiles are painted where the projection says they are
+    # a 3D picture sits behind the HUD, at twice the logical size, and it is not blank where the board is
+    assert app.world_surface is not None and app.world_surface.get_size() == (K.LOGICAL_W * K.WORLD_SCALE, K.LOGICAL_H * K.WORLD_SCALE)
     x, y = grid_to_screen(4, 4)
-    assert app.logical.get_at((int(x), int(y)))[:3] != app.art.bg_plain.get_at((int(x), int(y)))[:3]
+    px = app.world_surface.get_at((int(x * K.WORLD_SCALE), int(y * K.WORLD_SCALE)))[:3]
+    assert px != app.art.bg_plain.get_at((int(x), int(y)))[:3] and px[1] > px[0]            # lawn green
 
 
 def test_match_state_is_the_real_initial_state_with_six_units_in_the_spawn_slots(app):
@@ -217,38 +219,34 @@ def run_frames(app, seconds, start=1.0):
 
 def test_photo_button_exists_and_the_v_key_toggles_the_target(app):
     assert any(b.key == "photo" for b in app.hud.buttons(app.scene.state, app.scene.view))
-    assert app.scene.cam_target == 0.0
+    assert not app.scene.photo.at_front
     app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, mod=0, unicode="v"))
-    assert app.scene.cam_target == 1.0
+    assert app.scene.photo.at_front
     app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, mod=0, unicode="v"))
-    assert app.scene.cam_target == 0.0
+    assert not app.scene.photo.at_front
 
 
 def test_the_camera_glides_to_the_front_view_and_back(app):
+    from tactical_game.ui import projection
     app.draw_frame(1.0)
-    diamond = app.logical.copy()
     app.scene.toggle_view()
     seen = set()
     t = 1.0
-    for i in range(int(K.VIEW_SECONDS * 60) + 6):
+    for i in range(int(K.VIEW_SECONDS * 60) + 60):
         t += 1 / 60
         app.draw_frame(t)
-        seen.add(round(app.scene.cam_t, 2))
-    assert app.scene.cam_t == 1.0 and len(seen) > 10                      # it passed through many in-between angles
-    from tactical_game.ui import projection
-    assert projection.CAM.e == 1.0
+        seen.add(round(projection.CAM.pitch, 2))
+    assert projection.CAM.is_front and len(seen) > 10                     # it passed through many in-between angles
     app.scene.toggle_view()
-    for i in range(int(K.VIEW_SECONDS * 60) + 6):
+    for i in range(int(K.VIEW_SECONDS * 60) + 60):
         t += 1 / 60
         app.draw_frame(t)
-    assert app.scene.cam_t == 0.0 and projection.CAM.is_iso
-    assert app.art.board(projection.CAM) is app.art.board_layer       # back to the original pre-drawn diamond board
+    assert not projection.CAM.is_front
 
 
 def test_clicks_pick_the_right_cell_in_the_front_view(app):
     app.scene.toggle_view()
-    run_frames(app, K.VIEW_SECONDS + 0.2)
-    assert app.scene.cam_t == 1.0
+    run_frames(app, 2.5)
     cx, cy = grid_to_screen(3, 1)
     app.handle_click(cx, cy)
     assert app.scene.view.selected == "H1"
@@ -257,9 +255,18 @@ def test_clicks_pick_the_right_cell_in_the_front_view(app):
     assert app.scene.view.selected is None or app.scene.state.unit("H1").pos == Position(3, 1)   # the UI does not move units itself
 
 
+def test_a_unit_can_be_clicked_on_its_body_not_only_its_feet(app):
+    app.draw_frame(1.0)
+    box = app.renderer.unit_boxes["H1"]
+    x, y = (box[0] + box[2]) / 2, box[1] + (box[3] - box[1]) * 0.25          # the upper body
+    assert app.scene.pick_cell(x, y) == cell_of(app.scene.state.unit("H1").pos)
+    app.handle_click(x, y)
+    assert app.scene.view.selected == "H1"
+
+
 def test_front_view_draws_every_kind_of_thing_without_errors(app):
     app.scene.toggle_view()
-    t = run_frames(app, K.VIEW_SECONDS + 0.2)
+    t = run_frames(app, 2.0)
     app.scene.select("H1")
     for i in range(10):
         app.draw_frame(t + i / 60)

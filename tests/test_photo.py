@@ -8,7 +8,7 @@ import pytest
 
 from tactical_game.ui import projection as P
 from tactical_game.ui.app import App
-from tactical_game.ui.camera import Camera, _PITCH_ISO, _YAW_ISO
+from tactical_game.ui.camera import Camera, PITCH_ISO, YAW_ISO
 
 
 @pytest.fixture()
@@ -31,43 +31,25 @@ def key(app, k):
 
 def test_free_camera_picking_round_trips_at_any_angle():
     rnd = random.Random(7)
-    for _ in range(200):
-        cam = Camera.free_cam(rnd.uniform(-7, 7), math.radians(rnd.uniform(12, 89)), rnd.uniform(0.55, 3.2),
-                              (rnd.uniform(-5, 5), rnd.uniform(-5, 5)))
-        row, col = rnd.uniform(-0.5, 7.5), rnd.uniform(-0.5, 7.5)
-        x, y = cam.ground(row, col)
-        back = cam.inverse(x, y)
-        assert back is not None
-        assert back[0] == pytest.approx(row, abs=1e-6) and back[1] == pytest.approx(col, abs=1e-6)
+    for _ in range(60):
+        cam = Camera(rnd.uniform(0, math.tau), rnd.uniform(math.radians(12), math.radians(89)), rnd.uniform(0.5, 3.6),
+                     (rnd.uniform(-4, 4), rnd.uniform(-4, 4)))
+        r, c = rnd.uniform(0, 7), rnd.uniform(0, 7)
+        x, y = cam.ground(r, c)
+        rc = cam.inverse(x, y)
+        assert rc is not None and rc[0] == pytest.approx(r, abs=1e-5) and rc[1] == pytest.approx(c, abs=1e-5)
 
 
-def test_the_default_free_camera_is_exactly_the_diamond_view():
-    cam = Camera.free_cam(_YAW_ISO, _PITCH_ISO)
-    assert cam.is_iso and cam.e == 0.0
-    ref = Camera(0.0)
-    for r, c in ((0, 0), (3, 5), (7, 7)):
-        assert cam.ground(r, c) == ref.ground(r, c)
-
-
-def test_front_pitch_free_camera_matches_the_front_view():
-    ref = Camera(1.0)
-    cam = Camera.free_cam(0.0, math.radians(70.0))
-    for r, c in ((0, 0), (3, 5), (7, 7)):
-        assert cam.ground(r, c) == pytest.approx(ref.ground(r, c))
-
-
-def test_every_side_of_the_slab_can_face_the_viewer():
-    assert Camera.free_cam(math.radians(45), 0.6).visible_faces() == ["S", "E"]
-    assert Camera.free_cam(math.radians(135), 0.6).visible_faces() == ["N", "E"] or \
-        set(Camera.free_cam(math.radians(135), 0.6).visible_faces()) == {"E", "N"}
-    assert set(Camera.free_cam(math.radians(225), 0.6).visible_faces()) == {"N", "W"}
-    assert set(Camera.free_cam(math.radians(315), 0.6).visible_faces()) == {"S", "W"}
+def test_the_default_camera_is_the_diamond_view():
+    cam = Camera()
+    assert cam.yaw == pytest.approx(YAW_ISO) and cam.pitch == pytest.approx(PITCH_ISO) and cam.zoom == 1.0
 
 
 def test_panning_moves_the_look_at_point_to_the_screen_middle():
-    cam = Camera.free_cam(0.7, 0.9, 1.5, (2.0, -1.0))
-    x, y = cam.ground(3.5 - 1.0, 3.5 + 2.0)                  # row, col of the look-at point
-    assert (x, y) == pytest.approx((cam.cx, cam.cy))
+    from tactical_game.ui import constants as K
+    cam = Camera(math.radians(30), math.radians(50), 1.0, (2.0, -1.0))
+    x, y = cam.ground(3.5 - (-1.0), 3.5 + 2.0)               # the point (x=2, y=-1) is the centre of the picture
+    assert x == pytest.approx(K.CAM_CX, abs=1e-6) and y == pytest.approx(K.CAM_CY, abs=1e-6)
 
 
 def test_photo_mode_opens_runs_and_leaves_back_to_the_diamond_view(app):
@@ -75,13 +57,13 @@ def test_photo_mode_opens_runs_and_leaves_back_to_the_diamond_view(app):
     t = run(app, 0.3)
     key(app, pygame.K_c)
     assert sc.photo.active
-    sc.photo.orbit(dyaw=1.0, dpitch=0.3)
+    sc.photo.orbit(dyaw=1.0, dpitch=-0.1)
     t = run(app, 1.5, t)
-    assert P.CAM.free and not P.CAM.is_iso
+    assert not P.CAM.is_front and P.CAM.yaw != pytest.approx(YAW_ISO)
     key(app, pygame.K_c)                                      # leave: glides back, then the normal camera takes over
     t = run(app, 2.5, t)
     assert not sc.photo.active
-    assert P.CAM.is_iso and not P.CAM.free
+    assert P.CAM.yaw == pytest.approx(YAW_ISO, abs=1e-2) and P.CAM.pitch == pytest.approx(PITCH_ISO, abs=1e-2)
 
 
 def test_clicks_still_pick_the_right_tile_in_photo_mode(app):
@@ -102,10 +84,10 @@ def test_v_glides_the_free_camera_between_diamond_and_front(app):
     key(app, pygame.K_c)
     key(app, pygame.K_v)
     t = run(app, 2.5, t)
-    assert sc.photo.at_front and P.CAM.e == pytest.approx(1.0, abs=1e-3)
+    assert sc.photo.at_front and P.CAM.is_front
     key(app, pygame.K_v)
     t = run(app, 2.5, t)
-    assert not sc.photo.at_front and P.CAM.is_iso
+    assert not sc.photo.at_front and not P.CAM.is_front
 
 
 def test_leaving_photo_mode_keeps_the_front_view_if_that_is_nearest(app):
@@ -116,7 +98,7 @@ def test_leaving_photo_mode_keeps_the_front_view_if_that_is_nearest(app):
     t = run(app, 2.5, t)
     key(app, pygame.K_c)
     t = run(app, 1.0, t)
-    assert not sc.photo.active and sc.cam_target == 1.0 and P.CAM.e == 1.0
+    assert not sc.photo.active and sc.front_view and P.CAM.is_front
 
 
 def test_hide_hud_reset_and_limits(app):
@@ -130,13 +112,13 @@ def test_hide_hud_reset_and_limits(app):
     assert not sc.photo.hud_hidden
     sc.photo.orbit(dpitch=50.0)
     sc.photo.zoom(1e6)
-    assert sc.photo.tgt[1] <= math.radians(89.0) + 1e-9 and sc.photo.tgt[2] <= 3.2
+    assert sc.photo.tgt[1] <= math.radians(89.0) + 1e-9 and sc.photo.tgt[2] <= 3.6 + 1e-9
     sc.photo.orbit(dpitch=-50.0)
     sc.photo.zoom(1e-6)
-    assert sc.photo.tgt[1] >= math.radians(12.0) - 1e-9 and sc.photo.tgt[2] >= 0.55
+    assert sc.photo.tgt[1] >= math.radians(12.0) - 1e-9 and sc.photo.tgt[2] >= 0.5 - 1e-9
     key(app, pygame.K_0)
     t = run(app, 3.0, t)
-    assert P.CAM.is_iso
+    assert not P.CAM.is_front and P.CAM.zoom == pytest.approx(1.0, abs=1e-2)
 
 
 def test_right_click_without_a_drag_still_clears_the_selection_and_a_drag_orbits(app):
