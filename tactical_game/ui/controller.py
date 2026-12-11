@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from tactical_game import rules
-from tactical_game.ai.search import SearchResult, explain
+from tactical_game.search import SearchResult, explain
 from tactical_game.domain import Action, ActionKind, GameResult, Reason, RuleViolation, Side, Unit
 from tactical_game.state import GameState, initial_state
 

@@ -26,7 +26,7 @@ from tactical_game import rules
 from tactical_game.config import GameConfig
 from tactical_game.domain import Side, UnitType
 from tactical_game.state import GameState, initial_state
-from tactical_game.ai.evaluation import (
+from tactical_game.evaluation import (
     DEFAULT_WEIGHTS,
     TERM_NAMES,
     EvaluationWeights,
@@ -34,7 +34,7 @@ from tactical_game.ai.evaluation import (
     opponent,
     side_value,
 )
-from tactical_game.ai.search import SearchConfig, choose_action_alphabeta
+from tactical_game.search import SearchConfig, choose_action_alphabeta
 
 DEFAULT_OPENING_PLIES = 2  # seeded random actions to diversify the start
 LINEUPS: tuple[tuple[UnitType, ...], ...] = tuple(

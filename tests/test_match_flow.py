@@ -13,7 +13,7 @@ import pygame
 import pytest
 
 from tactical_game import rules
-from tactical_game.ai.search import choose_action
+from tactical_game.search import choose_action
 from tactical_game.domain import (Action, ActionKind, GameResult, Position, Reason, RuleViolation, SearchCancelled,
                                   Side, UnitType)
 from tactical_game.ui import controller as C
@@ -263,7 +263,7 @@ def test_a_crashing_search_stalls_with_a_message_and_never_plays_a_substitute(ap
 
 
 def test_an_illegal_ai_action_is_rejected_not_replaced(app):
-    from tactical_game.ai.search import SearchResult
+    from tactical_game.search import SearchResult
     s = app.scene
 
     def bad(state, depth, cancel):

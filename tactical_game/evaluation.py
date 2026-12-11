@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Optional
 
-from tactical_game import rules
+from tactical_game import pathfinding, rules
 from tactical_game.board import Board
 from tactical_game.config import GameConfig, PROFILES
 from tactical_game.domain import Position, Side, Terrain
@@ -157,7 +157,7 @@ class Evaluator:
         key = (start, goal)
         found = self._distances.get(key)
         if found is None:
-            found = rules.shortest_distance(board, start, goal)
+            found = pathfinding.shortest_distance(board, start, goal)
             if found is None:
                 found = UNREACHABLE_DISTANCE
             self._distances[key] = found
@@ -191,7 +191,7 @@ def _farthest_cell_from_bases(board: Board) -> int:
             for col in range(GameConfig.BOARD_SIZE):
                 cell = Position(row, col)
                 if board.is_passable(cell):
-                    d = rules.shortest_distance(board, cell, base)
+                    d = pathfinding.shortest_distance(board, cell, base)
                     farthest = max(farthest, UNREACHABLE_DISTANCE if d is None else d)
     return farthest
 

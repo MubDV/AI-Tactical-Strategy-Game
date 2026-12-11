@@ -1,7 +1,7 @@
 # Tactical Strategy Game: UI (a playable match against the AI)
 
 Person 1's part: a working window, the isometric projection and picking, the lineup screen, and a playable match: the board
-drawn from the real `GameState`, your moves played through Person 2's `rules.py`, and the AI's reply from Person 3's `ai/search.py` on a worker thread. All art is drawn by code, so there are no asset
+drawn from the real `GameState`, your moves played through Person 2's `rules.py`, and the AI's reply from Person 3's `search.py` on a worker thread. All art is drawn by code, so there are no asset
 files to install. Everything follows Section 7 of the Team Supporting Document.
 
 ## Run it
@@ -88,7 +88,7 @@ tactical_game/
     assets.py          asset manifest check, cached tile / unit lookups, lettered fallback shape
     assets/manifest.json   every asset with its source and licence (ASSETS.md is the readable list)
   rules.py             Person 2: legal actions, applying actions, capture and outcome
-  ai/                  Person 3: search (minimax, alpha-beta), evaluation, self-play, benchmark
+  search.py, evaluation.py, selfplay.py, benchmark.py   Person 3: search (minimax, alpha-beta), evaluation, self-play, benchmark
 tests/
 ```
 

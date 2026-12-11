@@ -13,7 +13,7 @@ from tactical_game import rules
 from tactical_game.config import PROFILES
 from tactical_game.domain import Direction, Position, Side, Unit, UnitType
 from tactical_game.state import GameState, initial_state
-from tactical_game.ai.search import (SearchConfig, SearchResult, candidate_actions,
+from tactical_game.search import (SearchConfig, SearchResult, candidate_actions,
                                      choose_action_alphabeta, choose_action_minimax)
 
 DEFAULT_DEPTHS = (1, 2, 3, 4)

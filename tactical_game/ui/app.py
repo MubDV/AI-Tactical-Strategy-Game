@@ -17,7 +17,7 @@ import pygame
 
 from tactical_game import rules
 from tactical_game import state as state_mod
-from tactical_game.ai.search import explain
+from tactical_game.search import explain
 
 from . import constants as K
 from .art import Art

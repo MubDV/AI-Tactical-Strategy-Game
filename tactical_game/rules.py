@@ -26,7 +26,7 @@ from tactical_game.board import Board
 from tactical_game.config import GameConfig, PROFILES
 from tactical_game.domain import (BOARD_SIZE, Action, ActionKind, Direction, GameResult, Position,
                     Reason, RuleViolation, Side, Terrain, Unit, UnitType)
-from tactical_game.pathfinding import reachable_cells, shortest_distance  # noqa: F401  (the AI calls rules.shortest_distance)
+from tactical_game.pathfinding import reachable_cells
 from tactical_game.state import GameState, side_index
 
 # The ply limit lives here as a module variable so the --debug flag (--ply-limit N)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 from typing import Callable, Optional, Tuple
 
-from tactical_game.ai.search import choose_action
+from tactical_game.search import choose_action
 from tactical_game.domain import SearchCancelled
 from tactical_game.state import GameState
 
