@@ -1,52 +1,137 @@
-# Rules engine (Person 2: `domain`, `config`, `board`, `state`, `pathfinding`, `rules`)
+# AI Tactical Strategy Game
 
-The rules engine is the only code that decides what is legal. The UI draws what `legal_actions` returns and the AI searches
-over it, so the three parts can never disagree about the game.
+By MSA Triad: Mubashir (UI and integration), Anas (rules engine), Sukaina (AI). A human plays against an AI on an 8x8
+isometric board: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
+and explains its choices on screen. All art is drawn by code, so there are no asset files to install.
 
-## The match
-
-* 8x8 board, two sides (human and AI), three units each, picked from five types.
-* One **action** per turn: move, attack, burrow (Miner), airstrike (Bomber) or pass. A pass is only legal when nothing else is.
-* Walls (2,2), (2,5), (5,2), (5,5) block movement but not attacks (there is no line of sight).
-* Cover cells reduce every hit by 1 (never below 1). Both bases are cover.
-* **Capture:** a side holds when one of its units stands on the enemy base. Each of its own actions while holding adds 1; at 3 it
-  scores 8 points once. Leaving the base resets the count.
-* A kill scores 2. First to **10 points** wins; a side with no units loses; after **200 actions** the higher score wins (equal is a draw).
-* Human base (4,1), AI base (3,6). Spawn slots are filled in lineup order.
-
-## Units (`config.PROFILES`)
-
-| Unit | HP | Move | Attack | Special |
-| --- | --- | --- | --- | --- |
-| Tank | 12 | 2 | 10 damage, range 2 | Faces the way it last moved |
-| Sniper | 5 | 2 | range 5: 1 damage up to distance 2, 2 up to 4, 3 up to 5 | |
-| Scout | 8 | 3 | 3 damage, range 1 | |
-| Bomber | 6 | 2 | missile, 5 damage, range 2 | **Airstrike:** pick a centre within 4; 3 random squares of its 3x3 area take 6 damage, friends too. Once per side per match |
-| Miner | 7 | 1 | 3 damage, range 1 | **Burrow:** 1 or 2 cells in a straight line, under walls and units, landing on an empty open cell |
-
-Every number lives in `config.py` and nowhere else. Rule values are frozen; changing one needs all three people to agree.
-
-## Data structures
-
-| Thing | Where | Why |
+| Part | Read | Code |
 | --- | --- | --- |
-| `Position`, `Unit`, `Action`, `GameResult` | `domain.py` | Frozen dataclasses: hashable, safe to share, equal when equal |
-| `GameState` | `state.py` | Immutable "photo" of the match. `apply_action` returns a new one, so the AI can search without undoing moves |
-| `PROFILES` (dict `UnitType -> UnitProfile`) | `config.py` | O(1) lookup of any unit's stats |
-| `Board` (tuple of terrain rows) | `board.py` | Read-only map: terrain, walls, cover, bases |
-| Breadth-first search | `pathfinding.py` | `reachable_cells` (units block) and `shortest_distance` (terrain only, used by the AI's heuristic) |
+| Rules, units, data structures (Person 2) | [docs/RULES.md](docs/RULES.md) | `tactical_game/rules.py`, `config.py`, `state.py`, `board.py`, `pathfinding.py`, `domain.py` |
+| AI, benchmark and balance results (Person 3) | [docs/AI.md](docs/AI.md), [results/RESULTS.md](results/RESULTS.md) | `tactical_game/search.py`, `evaluation.py`, `selfplay.py`, `benchmark.py` |
+| UI and integration (Person 1) | this file | `tactical_game/ui/` |
+| Asset list with source and licence | [ASSETS.md](ASSETS.md) | `tactical_game/ui/assets/manifest.json` |
 
-## Rules API (`rules.py`)
+The UI never decides legality: it draws what `rules.legal_actions` returns, plays the clicked action with `rules.apply_action`,
+and shows a `RuleViolation` as a message. Everything follows Section 7 of the Team Supporting Document.
 
-`initial_state`, `ai_lineup`, `make_state`, `legal_actions`, `is_legal`, `apply_action`, `apply_action_expected`, `attack_targets`,
-`threatened_units`, `reachable_cells`, `shortest_distance`, `burrow_destinations`, `airstrike_centres`, `airstrike_area`,
-`airstrike_squares`, `airstrike_expected_damage`, `can_airstrike`, `check_outcome`, `facing_after_move`, `damage_for`, `apply_cover`, `update_capture`.
+## Run it
 
-* `apply_action` rolls the airstrike's three squares from the state's seed and strike counter, so the same state always gives the same squares and a match replays exactly.
-* `apply_action_expected` is for the search only: an airstrike rolls no dice and deals no damage, it just marks the strike used and passes the turn. The search scores the strike with `airstrike_expected_damage`, so it never sees the real random outcome.
-* An illegal action raises `RuleViolation` with a reason; the state is never changed.
+```
+pip install -r requirements.txt      # pygame, numpy and pytest
+python -m tactical_game              # opens a 1280x720 window on the lineup screen
+python -m tactical_game --human TSC --ai BMT --seed 7     # skip the lineup screen
+python -m tactical_game --view front                 # start in the front view
+python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
+play.bat                             # Windows: double-click (or run it) to start the game
+python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
+python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
+python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
+python -m pytest -q                   # 239 tests, about 3 minutes (the AI self-play tests are the slow ones)
+```
 
-## Tests
+### One-file app (no Python needed)
 
-`python -m pytest tests/test_rules.py tests/test_contract.py` (set `DEBUG_VALIDATE` in `state.py`, or run the game with `--debug`,
-to check the invariants after every action). `python bench_rules.py` prints the speed of `legal_actions` and `apply_action`.
+* **Windows:** open the **Actions** tab on GitHub, run **Build Windows exe** (it also runs on every push to `main`), and download
+  `AITacticalGame-windows` from the run page. Or build it yourself on a Windows machine with Python: double-click `build_exe.bat`
+  and take `dist\AITacticalGame.exe`.
+* **Linux / macOS:** `./build_exe.sh` gives `dist/AITacticalGame`.
+* The recipe is `packaging/tactical_game.spec`; the app name is set at its top.
+
+Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).
+Python 3.11 or newer, pygame 2.5 or newer.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Lineup screen: click cards or keys 1 to 5 | Pick 3 units (click order = spawn slot); right-click or Backspace undoes; Enter or the button starts |
+| Click your unit, or keys 1 to 3 | Select it; green = move, red = attack target, purple = burrow landing (all from `rules.legal_actions`) |
+| Click a highlighted cell | Play that action (move, attack or burrow). Then the AI answers |
+| A, or the AIRSTRIKE button (Bomber selected) | Aim the airstrike: click a centre; 3 random squares of its 3x3 area are hit, friends too. Hover a centre to see the 3x3 area, the expected damage per unit and a red outline on your own units inside it |
+| P, or the PASS button | Pass (only offered when you have nothing else to do) |
+| End panel: Enter or R / L | Play again with the same lineup / back to the lineup screen |
+| Right-click, Esc, or click empty ground | Clear the selection (or leave the airstrike aim) |
+| R | Reset the position |
+| I | Toggle integer scaling (sharp pixels) or fill-the-window scaling |
+| V or the VIEW button | Change view: the camera glides from the diamond view up to a steep front view (and back) |
+| F11 / F1 | Fullscreen / debug overlay (fps, mouse, cell) |
+
+## What is done
+
+| Milestone | Where | Check |
+| --- | --- | --- |
+| M1 window, logical surface, letterbox, clock | `ui/app.py`, `ui/scaling.py` | `tests/test_scaling.py`: round trip for 7 window sizes, clicks on the black bars are rejected |
+| M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each diamond edge, outside points give None, painter order, N/E/S/W directions on screen |
+| M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/art*.py` | `tests/test_smoke.py`: six units in the final spawn slots, a frame draws, screenshots work |
+| Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
+| M4 selection, highlights and playing actions | `ui/match_scene.py` | `tests/test_match_flow.py`: every highlight is a legal action, a click plays exactly `rules.apply_action`, illegal actions are refused, the state is never changed by the UI |
+| Q7 input flow (move, attack, burrow, airstrike aim, pass) | `ui/match_scene.py` | `tests/test_match_flow.py`: airstrike centres equal `rules.airstrike_centres`, escape leaves the aim, clicks are ignored while the AI thinks |
+| Q8 match controller | `ui/controller.py` | `tests/test_match_flow.py`: illegal action keeps the state, `describe` reports mover and damage |
+| Q9 AI worker thread | `ui/ai_worker.py` | `tests/test_match_flow.py`: result arrives once, cancel drops a stale result, a crashing search is reported |
+| Q6 AI panel and turn banner | `ui/hud.py` | The panel shows `explain()` of the AI's last search; the banner says AI THINKING while it runs |
+| Q10 end panel | `ui/result_pane.py` | `tests/test_match_flow.py`: a whole match is played through clicks, play again and new lineup work |
+| Q5 airstrike preview and last-action overlay | `ui/renderer.py`, `ui/match_scene.py` | `tests/test_extras.py`: hover numbers equal `rules.airstrike_expected_damage`, friendly units are flagged, every action leaves a dashed trail for about a second, struck squares are outlined |
+| Q6 message line | `ui/hud.py` | `tests/test_extras.py`: notices for a few seconds, then the last action of each side (YOU / AI) |
+| Q3 asset manifest | `ui/assets.py`, `ui/assets/manifest.json`, `ASSETS.md` | `tests/test_extras.py`: manifest valid, a missing file is named, tiles and sprites are cached and scaled with nearest neighbour, lettered fallback shape |
+| Q11 `--debug`, `--ply-limit N`, asset list | `ui/app.py` | `tests/test_extras.py`: validation switches on, the limit reaches the rules, the HUD and the end panel, a match ends on the limit |
+| M6 preview (HUD shell) | `ui/hud.py` | Layout rectangles from Section 7.3 live in `ui/constants.py` |
+
+## Files
+
+```
+tactical_game/
+  __main__.py          python -m tactical_game
+  ui/
+    constants.py       every number: sizes, layout rectangles, palette (change values here only)
+    camera.py          the one camera behind both views: diamond (yaw 45) and front (steep pitch + a little perspective), exact inverse
+    projection.py      grid <-> screen, picking and painter order through the current camera
+    ground.py          the board ground for any camera angle (warps the tile textures), soil slab, shadow
+    scaling.py         letterbox viewport and window <-> logical mouse mapping
+    gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
+    art.py             caches sprites, highlights, markers
+    art_terrain.py     grass, forest floor, rock floor, board slab, mountains, pines, HQ and flag
+    art_units.py       five unit types x two teams (Tank has four facings), helicopter rotor
+    art_top.py         front-view sprites: Tank, Bomber, HQ and mountains redrawn from above; crisp scaling for the rest
+    font.py            built-in 5x7 pixel font (no font file, no licence)
+    gfx.py             colour maths, isometric box, outline helpers
+    renderer.py        painter-order drawing, highlights, HP bars, floating text, props that fade when they hide something
+    hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
+    view.py            hover, selection, slide animation, floating text
+    app.py             window, main loop, scene switch (lineup -> match), screenshot mode
+    lineup_scene.py    Q4: pick 3 units, seed, difficulty, start
+    match_scene.py     the board, HUD and camera on a real GameState; clicks become actions
+    controller.py      owns the state, plays actions through rules.py, runs the AI's turn, describes what happened
+    ai_worker.py       the search on a background thread (request, poll, cancel)
+    result_pane.py     the end-of-match panel
+    assets.py          asset manifest check, cached tile / unit lookups, lettered fallback shape
+    assets/manifest.json   every asset with its source and licence (ASSETS.md is the readable list)
+  rules.py             Person 2: legal actions, applying actions, capture and outcome
+  search.py, evaluation.py, selfplay.py, benchmark.py   Person 3: search (minimax, alpha-beta), evaluation, self-play, benchmark
+tests/
+```
+
+## Look and feel decisions
+
+* Humans stand on a circle ring and the AI on a diamond ring, so the teams differ by shape and not only by colour.
+* Tall props (mountains, trees) fade to see-through when a unit or a highlighted cell is hidden behind them.
+* Every wall and tree is drawn from the same painter order as the units, so a unit walks behind a mountain and in front of a tree correctly.
+* HP bars show one divider per hit point. Hover a unit to see its HP number.
+* The Tank draws its barrel in its facing direction and an arrow at its feet. Facing follows the final rule: a diagonal destination faces east or west by the column change.
+* The 640x360 surface is scaled with nearest neighbour; integer scale is the default so every pixel is the same size.
+
+## Art
+
+All art is drawn by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. Art can still be
+swapped later by replacing `art_terrain.py` and `art_units.py`; the renderer only needs a `(surface, anchor)` pair per sprite.
+
+## The two views
+
+The default is the diamond view, drawn exactly as before. Press **V** (or the VIEW button) and the camera glides up and round
+into the front view: North is up, East is right, and the far edge of the board is a little narrower than the near edge. Standing
+figures, pines and bushes are the same art scaled to the smaller tiles; the Tank, Bomber, HQ and mountains are redrawn from
+above and cross-fade in during the move. Clicking works at every moment of the animation because picking uses the camera's
+exact inverse.
+
+Knobs (all in `ui/constants.py`): `TOP_PITCH_DEG` (camera elevation of the front view, 30 is the diamond view, 90 is straight down),
+`TOP_PERSPECTIVE`, `TOP_TILE` (tile size), `TOP_CY` (vertical position), `TOP_SLAB` (soil thickness) and `VIEW_SECONDS`.
+The change-view animation needs numpy; without it the game still runs in the diamond view and the button says so.
