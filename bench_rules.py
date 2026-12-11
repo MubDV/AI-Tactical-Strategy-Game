@@ -7,9 +7,9 @@ Tell Person 3 the numbers. Run:  python bench_rules.py
 import random
 import time
 
-import state as state_mod
-from domain import Side, UnitType
-from rules import apply_action, legal_actions
+from tactical_game import state as state_mod
+from tactical_game.domain import Side, UnitType
+from tactical_game.rules import apply_action, legal_actions
 
 
 def collect_states(count: int, seed: int = 1) -> list:

@@ -14,8 +14,8 @@ This file has three things:
 from dataclasses import dataclass
 from typing import Optional
 
-import domain
-from domain import Position, UnitType
+from tactical_game import domain
+from tactical_game.domain import Position, UnitType
 
 
 # ---------------------------------------------------------------------------

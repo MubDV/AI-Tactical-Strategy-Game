@@ -11,8 +11,8 @@ Import order stays one way:  domain.py -> config.py -> board.py
 from dataclasses import dataclass
 from typing import Optional
 
-from config import GameConfig
-from domain import Position, Side, Terrain
+from tactical_game.config import GameConfig
+from tactical_game.domain import Position, Side, Terrain
 
 
 @dataclass(frozen=True)

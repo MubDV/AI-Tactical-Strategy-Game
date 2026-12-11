@@ -12,9 +12,9 @@ import random
 from dataclasses import dataclass
 from typing import Optional
 
-from board import Board
-from config import GameConfig, PROFILES
-from domain import Direction, GameResult, Position, Side, Unit, UnitType
+from tactical_game.board import Board
+from tactical_game.config import GameConfig, PROFILES
+from tactical_game.domain import Direction, GameResult, Position, Side, Unit, UnitType
 
 # Debug switch. When True, validate_invariants() is run after state changes.
 # It is False by default because it would slow the AI search down.

@@ -4,12 +4,12 @@ import random
 
 import pytest
 
-import rules
-import state as state_mod
-from domain import (Action, ActionKind, Direction, GameResult, Position, Reason,
+from tactical_game import rules
+from tactical_game import state as state_mod
+from tactical_game.domain import (Action, ActionKind, Direction, GameResult, Position, Reason,
                     RuleViolation, Side, Unit, UnitType)
-from config import PROFILES
-from rules import (airstrike_centres, airstrike_expected_damage, airstrike_squares,
+from tactical_game.config import PROFILES
+from tactical_game.rules import (airstrike_centres, airstrike_expected_damage, airstrike_squares,
                    apply_action, apply_action_expected, apply_cover, attack_targets,
                    burrow_destinations, can_airstrike, check_outcome, damage_for,
                    facing_after_move, is_legal, legal_actions, make_state,

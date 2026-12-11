@@ -16,10 +16,10 @@ Import order stays one way:  domain -> config -> board -> state -> pathfinding
 from collections import deque
 from typing import Optional
 
-from board import Board
-from config import PROFILES
-from domain import Position
-from state import GameState
+from tactical_game.board import Board
+from tactical_game.config import PROFILES
+from tactical_game.domain import Position
+from tactical_game.state import GameState
 
 
 def reachable_cells(state: GameState, unit_id: str) -> dict:
