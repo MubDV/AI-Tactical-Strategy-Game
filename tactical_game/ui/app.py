@@ -1,0 +1,243 @@
+"""Window, main loop and the scene switch (lineup -> match)."""
+from __future__ import annotations
+
+if __package__ in (None, ""):                 # started as a plain file (e.g. a Run button): make the package importable
+    import os as _os
+    import sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+    from tactical_game.ui.app import main as _main
+    raise SystemExit(_main())
+
+import argparse
+import sys
+import time
+from typing import Optional
+
+import pygame
+
+from tactical_game import rules
+from tactical_game import state as state_mod
+from tactical_game.search import explain
+
+from . import constants as K
+from .art import Art
+from .assets import AssetManager
+from .gamedata import LETTERS
+from .ground import HAVE_NUMPY
+from .hud import Hud
+from .lineup_scene import LineupScene
+from .match_scene import MatchScene
+from .renderer import BoardRenderer
+from .scaling import Viewport, compute_viewport, window_to_logical
+
+TITLE = "Tactical Strategy: AI Battle"
+_BY_LETTER = {v: k for k, v in LETTERS.items()}
+
+
+def parse_lineup(text: str) -> tuple:
+    """'TSB' -> (TANK, SNIPER, BOMBER). Three distinct letters from T S C B M."""
+    text = text.upper()
+    if len(text) != 3 or len(set(text)) != 3 or any(ch not in _BY_LETTER for ch in text):
+        raise ValueError(f"lineup must be three distinct letters from TSCBM, got {text!r}")
+    return tuple(_BY_LETTER[ch] for ch in text)
+
+
+class App:
+    """The window, the main loop and the scenes (lineup -> match). Scenes draw into `self.logical`."""
+
+    def __init__(self, scale: int = 2, human: Optional[str] = None, ai: Optional[str] = None, seed: int = 0,
+                 front_view: bool = False):
+        human_lineup = parse_lineup(human) if human else None       # bad letters fail before a window opens
+        ai_lineup = parse_lineup(ai or "TCM") if human else None
+        pygame.init()
+        pygame.display.set_caption(TITLE)
+        self.size = (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
+        self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
+        self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H)).convert()
+        self.clock = pygame.time.Clock()
+        self.integer_scale = True
+        self.fullscreen = False
+        self.debug = False
+        self.verbose = False                  # --debug: print frame times and the AI timing line
+        self._frame_ms: list = []
+        self._last_ai_result = None
+        self.art = Art()
+        if HAVE_NUMPY:
+            self.art.warm_up()
+        self.assets = AssetManager(self.art)
+        for problem in self.assets.problems:                    # Q3: name anything the manifest lists but cannot find
+            print("asset warning:", problem, file=sys.stderr)
+        self.renderer = BoardRenderer(self.art)
+        self.hud = Hud(self.art)
+        self.viewport: Viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
+        self.mouse_logical: Optional[tuple] = None
+        self.mouse_down = False
+        self.running = True
+        self.t0 = time.perf_counter()
+        self.scene = None
+        if human_lineup:
+            self.start_match(human_lineup, ai_lineup, seed, front_view=front_view)
+        else:
+            self.change_scene(LineupScene(self))
+
+    # ---------------------------------------------------------------- scenes
+    def change_scene(self, scene):
+        old = self.scene
+        if old is not None and old is not scene and hasattr(old, "close"):
+            old.close()                                   # stops a running AI search
+        self.scene = scene
+
+    def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
+                    front_view: bool = False):
+        self.change_scene(MatchScene(self, human_lineup, ai_lineup, seed, difficulty, front_view))
+
+    # ---------------------------------------------------------------- time and mapping
+    def now(self) -> float:
+        return time.perf_counter() - self.t0
+
+    def update_viewport(self):
+        self.viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
+
+    # ---------------------------------------------------------------- events
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        if self.fullscreen:
+            self._windowed_size = self.window.get_size()
+            self.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            self.window = pygame.display.set_mode(getattr(self, "_windowed_size", self.size), pygame.RESIZABLE)
+        self.update_viewport()
+
+    def handle_click(self, lx: float, ly: float):
+        self.scene.handle_click(lx, ly)
+
+    def handle_event(self, e):
+        if e.type == pygame.QUIT:
+            self.running = False
+        elif e.type == pygame.VIDEORESIZE:
+            self.window = pygame.display.get_surface()
+            self.update_viewport()
+        elif e.type == pygame.MOUSEMOTION:
+            self.mouse_logical = window_to_logical(*e.pos, self.viewport)
+        elif e.type == pygame.MOUSEBUTTONDOWN:
+            self.mouse_logical = window_to_logical(*e.pos, self.viewport)
+            if e.button == 1:
+                self.mouse_down = True
+                if self.mouse_logical is not None:
+                    self.scene.handle_click(*self.mouse_logical)
+            elif e.button == 3:
+                self.scene.handle_right_click()
+        elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
+            self.mouse_down = False
+        elif e.type == pygame.KEYDOWN:
+            if self.scene.handle_key(e):
+                return
+            if e.key == pygame.K_ESCAPE and self.fullscreen:
+                self.toggle_fullscreen()
+            elif e.key == pygame.K_i:
+                self.integer_scale = not self.integer_scale
+                self.update_viewport()
+            elif e.key == pygame.K_F11:
+                self.toggle_fullscreen()
+            elif e.key == pygame.K_F1:
+                self.debug = not self.debug
+
+    # ---------------------------------------------------------------- frame
+    def draw_frame(self, now: float):
+        self.scene.draw(self.logical, now)
+        if self.debug:
+            fps = self.clock.get_fps()
+            mouse = (int(self.mouse_logical[0]), int(self.mouse_logical[1])) if self.mouse_logical else None
+            lines = [f"FPS {fps:5.1f}", f"WINDOW {self.window.get_width()}x{self.window.get_height()}  SCALE {self.viewport.scale:.2f}",
+                     f"MOUSE {mouse}  SCENE {type(self.scene).__name__}"]
+            self.hud.debug_overlay(self.logical, lines)
+
+    def present(self):
+        vp = self.viewport
+        self.window.fill((4, 6, 12))
+        if vp.w == K.LOGICAL_W and vp.h == K.LOGICAL_H:
+            self.window.blit(self.logical, (vp.x, vp.y))
+        else:
+            scaled = pygame.transform.scale(self.logical, (vp.w, vp.h))   # nearest neighbour: keeps pixels sharp
+            self.window.blit(scaled, (vp.x, vp.y))
+        pygame.display.flip()
+
+    def report_debug(self, dt: float):
+        """--debug: frame times once per second, and the AI's timing line after each of its searches."""
+        self._frame_ms.append(dt * 1000.0)
+        if len(self._frame_ms) >= K.FPS:
+            ms = self._frame_ms
+            print(f"[debug] frame ms  avg {sum(ms) / len(ms):5.1f}  max {max(ms):5.1f}  over {len(ms)} frames", flush=True)
+            self._frame_ms = []
+        ctl = getattr(self.scene, "ctl", None)
+        res = getattr(ctl, "ai_result", None)
+        if res is not None and res is not self._last_ai_result:
+            self._last_ai_result = res
+            print(f"[debug] AI ply {ctl.state.ply}: {explain(res)[-1]}", flush=True)
+
+    def run(self):
+        while self.running:
+            frame_start = time.perf_counter()
+            self.update_viewport()                       # window may have been resized or maximised
+            if not pygame.mouse.get_focused():
+                self.mouse_logical = None
+            for e in pygame.event.get():
+                self.handle_event(e)
+            self.draw_frame(self.now())
+            self.present()
+            if self.verbose:
+                self.report_debug(time.perf_counter() - frame_start)
+            self.clock.tick(K.FPS)
+        if hasattr(self.scene, "close"):
+            self.scene.close()
+        pygame.quit()
+
+    # ---------------------------------------------------------------- headless screenshot (for README and tests)
+    def screenshot(self, path: str, frames: int = 8, scale: int = 2, mouse=None, click=None, now=1.0):
+        """Render without opening a window loop; writes the 640x360 picture scaled by `scale`."""
+        if mouse is not None:
+            self.mouse_logical = mouse
+        if click is not None:
+            self.mouse_logical = click
+            self.handle_click(*click)
+        for i in range(frames):
+            self.draw_frame(now + i / 60.0)
+        pygame.image.save(pygame.transform.scale(self.logical, (K.LOGICAL_W * scale, K.LOGICAL_H * scale)), path)
+
+
+def set_ply_limit(n: int):
+    """--ply-limit N. The rules, the HUD counter and the end-panel text read the module-level copies, so set each one."""
+    from . import gamedata, hud
+    rules.PLY_LIMIT = gamedata.PLY_LIMIT = hud.PLY_LIMIT = n
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python -m tactical_game", description="Tactical Strategy: AI Battle")
+    ap.add_argument("--human", help="skip the lineup screen: your lineup, three distinct letters from T S C B M")
+    ap.add_argument("--ai", default="TCM", help="AI lineup when --human is given (default TCM)")
+    ap.add_argument("--seed", type=int, default=0, help="match seed when --human is given (default 0)")
+    ap.add_argument("--scale", type=int, default=2, help="initial window scale (default 2 = 1280x720)")
+    ap.add_argument("--view", choices=("diamond", "front"), default="diamond", help="start in the diamond view (default) or the front view")
+    ap.add_argument("--debug", action="store_true",
+                    help="validate every state change in the rules (DEBUG_VALIDATE), print frame times and the AI timing line")
+    ap.add_argument("--ply-limit", type=int, metavar="N", help="end the match after N actions instead of 200 (to test the ply-limit ending)")
+    ap.add_argument("--screenshot", metavar="PNG", help="render one frame to a PNG and exit (no window needed)")
+    args = ap.parse_args(argv)
+    if args.ply_limit is not None:
+        if args.ply_limit < 1:
+            print("error: --ply-limit must be at least 1", file=sys.stderr)
+            return 2
+        set_ply_limit(args.ply_limit)
+    if args.debug:
+        state_mod.DEBUG_VALIDATE = True
+    try:
+        app = App(args.scale, args.human, args.ai, args.seed, args.view == "front")
+    except ValueError as err:
+        print("error:", err, file=sys.stderr)
+        return 2
+    app.verbose = args.debug
+    if args.screenshot:
+        app.screenshot(args.screenshot)
+        return 0
+    app.run()
+    return 0

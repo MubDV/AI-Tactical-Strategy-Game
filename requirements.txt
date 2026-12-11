@@ -1,0 +1,7 @@
+pygame>=2.5
+numpy>=1.23
+pytest>=7
+
+# only for the AI self-play / benchmark scripts and their tests (the game itself does not need them)
+pandas>=2.0
+matplotlib>=3.7
