@@ -36,27 +36,56 @@ def _lerp(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
 
 
+PITCH_ISO_DEG = math.degrees(_PITCH_ISO)
+PITCH_MIN_DEG, PITCH_MAX_DEG = 12.0, 89.0                     # photo mode limits (almost along the ground .. almost straight down)
+ZOOM_MIN, ZOOM_MAX = 0.55, 3.2
+
+
+def blend_for_pitch(pitch: float) -> float:
+    """How far a camera at this pitch is from the diamond view towards the front view (0..1); picks the sprite art."""
+    return max(0.0, min(1.0, (pitch - _PITCH_ISO) / (math.radians(K.TOP_PITCH_DEG) - _PITCH_ISO)))
+
+
 class Camera:
-    def __init__(self, blend: float = 0.0):
-        e = max(0.0, min(1.0, float(blend)))
+    """`Camera(e)` is a point on the diamond <-> front glide. `Camera.free(...)` is the photo-mode camera:
+    any yaw, pitch and zoom, plus a pan (the board position that sits in the middle of the screen)."""
+
+    def __init__(self, blend: float = 0.0, yaw: Optional[float] = None, pitch: Optional[float] = None,
+                 zoom: float = 1.0, pan: Tuple[float, float] = (0.0, 0.0)):
+        if yaw is None and pitch is None:
+            e = max(0.0, min(1.0, float(blend)))
+            yaw, pitch = _lerp(_YAW_ISO, 0.0, e), _lerp(_PITCH_ISO, math.radians(K.TOP_PITCH_DEG), e)
+        else:
+            yaw = _YAW_ISO if yaw is None else yaw
+            pitch = _PITCH_ISO if pitch is None else pitch
+            e = blend_for_pitch(pitch)
         self.e = e
-        self.yaw = _lerp(_YAW_ISO, 0.0, e)
-        self.pitch = _lerp(_PITCH_ISO, math.radians(K.TOP_PITCH_DEG), e)
+        self.yaw, self.pitch, self.zoom = yaw, pitch, zoom
+        self.pan = (float(pan[0]), float(pan[1]))                  # look-at point in world tiles (X east, Y south)
         self.p = _lerp(0.0, K.TOP_PERSPECTIVE, e)
-        self.scale = _lerp(_SCALE_ISO, K.TOP_TILE, e)
+        self.scale = _lerp(_SCALE_ISO, K.TOP_TILE, e) * zoom
         self.cx = K.LOGICAL_W / 2.0
         self.cy = _lerp(_CY_ISO, K.TOP_CY, e)
         self.slab = _lerp(_SLAB_ISO, K.TOP_SLAB, e)
         self._c, self._s = math.cos(self.yaw), math.sin(self.yaw)
         self._sp, self._cp = math.sin(self.pitch), math.cos(self.pitch)
-        self.is_iso = e == 0.0
+        self.is_iso = (abs(yaw - _YAW_ISO) < 1e-9 and abs(pitch - _PITCH_ISO) < 1e-9 and zoom == 1.0
+                       and self.pan == (0.0, 0.0))
+        self.free = False                                          # True for a photo-mode camera
+        self.still = False                                         # True when a free camera has stopped moving
+
+    @classmethod
+    def free_cam(cls, yaw: float, pitch: float, zoom: float = 1.0, pan: Tuple[float, float] = (0.0, 0.0)) -> "Camera":
+        cam = cls(0.0, yaw, pitch, zoom, pan)
+        cam.free = True
+        return cam
 
     # ---------------------------------------------------------------- forward
     def ground(self, row: float, col: float, z: float = 0.0) -> Tuple[float, float]:
         """Screen position of the point `z` tiles above the grid point (row, col). Tile centres sit on whole numbers."""
         if self.is_iso and z == 0.0:
             return K.OX + (col - row) * K.TW / 2, K.OY + (col + row) * K.TH / 2
-        x, y = col - HALF, row - HALF
+        x, y = col - HALF - self.pan[0], row - HALF - self.pan[1]
         u = x * self._c - y * self._s
         v = x * self._s + y * self._c
         k = 1.0 / (1.0 - self.p * (v * self._cp + z * self._sp))
@@ -64,7 +93,7 @@ class Camera:
 
     def k_at(self, row: float, col: float) -> float:
         """Perspective factor at a grid point (1 in the middle of the board, larger nearer the viewer)."""
-        x, y = col - HALF, row - HALF
+        x, y = col - HALF - self.pan[0], row - HALF - self.pan[1]
         v = x * self._s + y * self._c
         return 1.0 / (1.0 - self.p * v * self._cp)
 
@@ -85,7 +114,7 @@ class Camera:
         u = xs / k
         X = u * self._c + v * self._s
         Y = -u * self._s + v * self._c
-        return Y + HALF, X + HALF
+        return Y + HALF + self.pan[1], X + HALF + self.pan[0]
 
     # ---------------------------------------------------------------- helpers for drawing on the ground
     def basis(self, row: float, col: float):
@@ -99,14 +128,22 @@ class Camera:
         """Painter order key: smaller draws first (farther from the viewer)."""
         if self.is_iso:
             return (row + col, row)
-        x, y = col - HALF, row - HALF
+        x, y = col - HALF - self.pan[0], row - HALF - self.pan[1]
         return (round(x * self._s + y * self._c, 4), -round(x * self._c - y * self._s, 4))
 
     def visible_faces(self):
-        """Which vertical sides of the soil slab face the viewer: 'S' (row 7 edge) and 'E' (col 7 edge)."""
+        """Which vertical sides of the soil slab face the viewer: 'S' (row 7 edge), 'E' (col 7 edge), 'N' (row 0) and 'W' (col 0)."""
         faces = []
         if self._c > 1e-6:
             faces.append("S")
         if self._s > 1e-6:
             faces.append("E")
+        if self._c < -1e-6:
+            faces.append("N")
+        if self._s < -1e-6:
+            faces.append("W")
         return faces
+
+    def key(self):
+        """Everything that decides how the board looks, so a rendered backdrop can be reused while it is unchanged."""
+        return (round(self.yaw, 4), round(self.pitch, 4), round(self.zoom, 4), round(self.pan[0], 3), round(self.pan[1], 3), round(self.e, 4))

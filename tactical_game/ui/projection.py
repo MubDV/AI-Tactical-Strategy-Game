@@ -21,8 +21,15 @@ def set_blend(e: float) -> Camera:
     """Move the shared camera to blend e (0 = diamond view, 1 = front view) and return it."""
     global CAM
     e = max(0.0, min(1.0, float(e)))
-    if e != CAM.e:
+    if e != CAM.e or CAM.free or CAM.pan != (0.0, 0.0):
         CAM = Camera(e)
+    return CAM
+
+
+def set_camera(cam: Camera) -> Camera:
+    """Install any camera (the photo-mode free camera) as the shared one."""
+    global CAM
+    CAM = cam
     return CAM
 
 

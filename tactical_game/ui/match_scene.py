@@ -22,6 +22,7 @@ from .controller import MatchController, Played, describe, result_text
 from .gamedata import NAMES, cell_of, position_of
 from .ground import HAVE_NUMPY
 from .projection import grid_to_screen, screen_to_grid
+from .photo import PhotoMode, drag_deltas
 from .result_pane import ResultPane
 from .view import Flash, FloatText, Ghost, Options, Slide, Strike, Trail, View
 
@@ -44,6 +45,8 @@ class MatchScene:
         self.over_at: Optional[float] = None
         self._stall_shown: Optional[str] = None
         self.view = View()
+        self.photo = PhotoMode()                                    # the free camera (C)
+        self._drag = None                                           # (button, dragged?) while a photo-mode mouse drag is on
         # camera: 0 = diamond view, 1 = front view. `cam_t` moves towards `cam_target` over VIEW_SECONDS and is eased.
         self.cam_target = 0.0
         self.cam_t = 0.0
@@ -62,16 +65,44 @@ class MatchScene:
 
     # ---------------------------------------------------------------- the camera (diamond view <-> front view)
     def toggle_view(self):
+        """V: diamond view <-> front view (in photo mode the free camera glides between the same two views)."""
         if not HAVE_NUMPY:
             self.view.say("Changing the view needs numpy: pip install numpy", self.app.now(), "warn")
             return
-        self.cam_target = 1.0 - self.cam_target
-        self.view.say("Front view. Press V to go back to the diamond view." if self.cam_target else "Diamond view.", self.app.now())
+        if self.photo.active:
+            self.photo.leaving = False
+            self.photo.go_preset(not self.photo.at_front)
+            front = self.photo.at_front
+        else:
+            self.cam_target = 1.0 - self.cam_target
+            front = self.cam_target >= 0.5
+        self.view.say("Front view. Press V to go back to the diamond view." if front else "Diamond view.", self.app.now())
+
+    def toggle_photo(self):
+        """C / PHOTO MODE button: a free camera that orbits, tilts, zooms and pans while the game keeps running."""
+        now = self.app.now()
+        if not HAVE_NUMPY:
+            self.view.say("Photo mode needs numpy: pip install numpy", now, "warn")
+            return
+        ph = self.photo
+        if ph.active and not ph.leaving:
+            front = ph.at_front
+            self.cam_target = self.cam_t = 1.0 if front else 0.0      # the normal view it settles back into
+            ph.hud_hidden = False
+            ph.leave(front)
+            self.view.say("Photo mode off.", now)
+        else:
+            ph.enter(P.CAM)
+            self.view.say("Photo mode: arrows orbit and tilt, +/- zoom, Shift+arrows pan, H hides the HUD.", now)
 
     def update_camera(self, now: float):
         """Moves the shared camera a little towards the wanted view (called once per frame)."""
         dt = 0.0 if self._cam_last is None else max(0.0, min(0.1, now - self._cam_last))
         self._cam_last = now
+        if self.photo.active:
+            self._photo_keys(dt)
+            P.set_camera(self.photo.update(dt))
+            return
         step = dt / K.VIEW_SECONDS
         if self.cam_t < self.cam_target:
             self.cam_t = min(self.cam_target, self.cam_t + step)
@@ -81,7 +112,48 @@ class MatchScene:
 
     @property
     def front_view(self) -> bool:
-        return self.cam_target >= 0.5
+        return self.photo.at_front if self.photo.active else self.cam_target >= 0.5
+
+    def _photo_keys(self, dt: float):
+        """Held keys move the free camera (arrows: orbit and tilt; Shift + arrows: pan; + and -: zoom)."""
+        try:
+            keys = pygame.key.get_pressed()
+            shift = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
+        except pygame.error:                                          # no display yet (headless tests)
+            return
+        self.photo.held_keys(dt, keys, shift)
+
+    def photo_event(self, e) -> bool:
+        """Mouse for photo mode: wheel zooms, right-drag orbits and tilts, middle-drag pans. A right click without a drag
+        still clears the selection. Returns True when the event was used up."""
+        ph = self.photo
+        if not ph.active:
+            return False
+        if e.type == pygame.MOUSEWHEEL:
+            ph.zoom(1.14 ** e.y)
+            return True
+        if e.type == pygame.MOUSEBUTTONDOWN and e.button in (2, 3):
+            self._drag = [e.button, False, 0.0]
+            return True
+        if e.type == pygame.MOUSEMOTION and self._drag is not None:
+            dx, dy = drag_deltas(e.rel[0], e.rel[1], self.app.viewport.scale)
+            self._drag[2] += abs(dx) + abs(dy)
+            if self._drag[2] > 3.0:
+                self._drag[1] = True
+            if self._drag[1]:
+                if self._drag[0] == 3:
+                    ph.orbit(dyaw=-dx * 0.0085, dpitch=dy * 0.006)
+                else:
+                    k = 1.0 / (26.0 * ph.cur[2])
+                    ph.pan_screen(-dx * k, dy * k)
+            return False
+        if e.type == pygame.MOUSEBUTTONUP and e.button in (2, 3) and self._drag is not None and self._drag[0] == e.button:
+            dragged = self._drag[1]
+            self._drag = None
+            if e.button == 3 and not dragged:
+                self.handle_right_click()
+            return True
+        return False
 
     # ---------------------------------------------------------------- restart / leave
     def restart(self):
@@ -244,8 +316,8 @@ class MatchScene:
             if b.rect.collidepoint(pt) and b.enabled:
                 if b.key == "restart":
                     self.restart()
-                elif b.key == "view":
-                    self.toggle_view()
+                elif b.key == "photo":
+                    self.toggle_photo()
                 elif b.key == "airstrike":
                     self.aim_airstrike()
                 elif b.key == "pass":
@@ -292,6 +364,13 @@ class MatchScene:
             self.restart()
         elif e.key == pygame.K_v:
             self.toggle_view()
+        elif e.key == pygame.K_c:
+            self.toggle_photo()
+        elif self.photo.active and e.key == pygame.K_h:
+            self.photo.toggle_hud(self.app.now())
+        elif self.photo.active and e.key in (pygame.K_0, pygame.K_KP0, pygame.K_BACKSPACE):
+            self.photo.leaving = False
+            self.photo.reset()
         elif e.key == pygame.K_a:
             self.aim_airstrike()
         elif e.key == pygame.K_p:
@@ -337,11 +416,14 @@ class MatchScene:
         self.update_camera(now)
         self.view.prune(now)
         self.update(now)
-        app.hud.front_view = self.front_view
-        app.hud.can_change_view = HAVE_NUMPY
+        app.hud.photo = self.photo.active and not self.photo.leaving
+        app.hud.can_photo = HAVE_NUMPY
         self.view.hover = self.hover_cell()
         app.renderer.draw(dst, self.state, self.view, now)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
+        if self.photo.active and self.photo.hud_hidden:                 # clean picture for recording
+            app.hud.hidden_note(dst, now - self.photo.hud_hidden_at)
+            return
         app.hud.draw(dst, self.state, self.view, mouse, now, app.mouse_down)
         if self.ctl.over and self._result_visible(now):
             self.result_pane.draw(dst, app.hud, self.state.result, self.state, mouse, app.mouse_down, now)

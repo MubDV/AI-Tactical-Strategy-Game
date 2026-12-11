@@ -53,7 +53,9 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Right-click, Esc, or click empty ground | Clear the selection (or leave the airstrike aim) |
 | R | Reset the position |
 | I | Toggle integer scaling (sharp pixels) or fill-the-window scaling |
-| V or the VIEW button | Change view: the camera glides from the diamond view up to a steep front view (and back) |
+| V | Change view: the camera glides from the diamond view up to a steep front view (and back) |
+| C or the PHOTO MODE button | Photo mode (free camera, see below). The game keeps running and you can keep playing |
+| F12 | Save the current picture to `screenshots/` (1920x1080) |
 | F11 / F1 | Fullscreen / debug overlay (fps, mouse, cell) |
 
 ## What is done
@@ -83,7 +85,9 @@ tactical_game/
   __main__.py          python -m tactical_game
   ui/
     constants.py       every number: sizes, layout rectangles, palette (change values here only)
-    camera.py          the one camera behind both views: diamond (yaw 45) and front (steep pitch + a little perspective), exact inverse
+    camera.py          the one camera behind both views: diamond (yaw 45) and front (steep pitch + a little perspective), exact inverse;
+                       also the free camera of photo mode (any yaw, pitch, zoom, pan)
+    photo.py           photo mode: the free camera's controls, smoothing and presets
     projection.py      grid <-> screen, picking and painter order through the current camera
     ground.py          the board ground for any camera angle (warps the tile textures), soil slab, shadow
     scaling.py         letterbox viewport and window <-> logical mouse mapping
@@ -126,7 +130,7 @@ swapped later by replacing `art_terrain.py` and `art_units.py`; the renderer onl
 
 ## The two views
 
-The default is the diamond view, drawn exactly as before. Press **V** (or the VIEW button) and the camera glides up and round
+The default is the diamond view, drawn exactly as before. Press **V** and the camera glides up and round
 into the front view: North is up, East is right, and the far edge of the board is a little narrower than the near edge. Standing
 figures, pines and bushes are the same art scaled to the smaller tiles; the Tank, Bomber, HQ and mountains are redrawn from
 above and cross-fade in during the move. Clicking works at every moment of the animation because picking uses the camera's
@@ -135,3 +139,20 @@ exact inverse.
 Knobs (all in `ui/constants.py`): `TOP_PITCH_DEG` (camera elevation of the front view, 30 is the diamond view, 90 is straight down),
 `TOP_PERSPECTIVE`, `TOP_TILE` (tile size), `TOP_CY` (vertical position), `TOP_SLAB` (soil thickness) and `VIEW_SECONDS`.
 The change-view animation needs numpy; without it the game still runs in the diamond view and the button says so.
+
+## Photo mode
+
+Press **C** (or the PHOTO MODE button) for a free camera. The match keeps running, the AI keeps thinking, and you can still click
+tiles and units, because picking uses the free camera's exact inverse. Press **C** again to glide back to the nearest of the two views.
+
+| Control | What it does |
+|---|---|
+| Arrow keys, or right-mouse drag | Orbit (left / right) and tilt (up / down) |
+| Shift + arrows, or middle-mouse drag | Pan |
+| + / - / Page Up / Page Down, or the mouse wheel | Zoom |
+| V | Glide between the diamond view and the front view |
+| 0 or Backspace | Reset to the nearest of the two views |
+| H | Hide / show the HUD (a clean picture for recording) |
+| F12 | Save a 1920x1080 picture to `screenshots/` |
+
+A right click without a drag still clears the selection. Limits and speeds are at the top of `ui/photo.py`. Photo mode needs numpy.

@@ -22,7 +22,7 @@ from .art import Art, team_palette
 from .camera import smoothstep
 from .gfx import new_surface, shade
 from .projection import depth_key, grid_to_screen, tile_polygon
-from tactical_game.domain import Side, Terrain, Unit, UnitType
+from tactical_game.domain import Direction, Side, Terrain, Unit, UnitType
 from tactical_game import rules
 from tactical_game.domain import ActionKind
 from tactical_game.state import GameState
@@ -75,7 +75,17 @@ class BoardRenderer:
         return tp / K.TW, tp / K.TOP_TILE
 
     def _settled(self) -> bool:
-        return self.cam.e in (0.0, 1.0)
+        return self.cam.e in (0.0, 1.0) or (self.cam.free and self.cam.still)
+
+    def _art_facing(self, facing):
+        """The facing whose sprite looks right from this camera: a free camera turned by whole quarter turns re-uses the other tank art."""
+        cam = self.cam
+        if not cam.free:
+            return facing
+        base = 0.0 if self.w_sprite >= 0.5 else math.pi / 4
+        rel = int(round((cam.yaw - base) / (math.pi / 2)))
+        dirs = (Direction.N, Direction.E, Direction.S, Direction.W)
+        return dirs[(dirs.index(facing) + rel) % 4]
 
     def _parts(self, iso, top, ri, rt):
         """(sprite, ratio, alpha) layers to draw, bottom first. `top` None means the diamond art is just scaled."""
@@ -114,7 +124,7 @@ class BoardRenderer:
             outer, mid = ring(0.45), ring(0.41)
             pts = outer
         else:
-            ang = math.pi / 4 * cam.e                                   # a tile-aligned square in the diamond view, a diamond from above
+            ang = math.pi / 4 - cam.yaw                                 # a tile-aligned square in the diamond view, a diamond from above (any yaw)
 
             def quad(h):
                 return [cam.ground(r0 + h * 1.4142 * math.sin(math.radians(45 + 90 * i) + ang),
@@ -180,8 +190,9 @@ class BoardRenderer:
         cxf, cyf = grid_to_screen(*pos)
         cx, cy = int(round(cxf)), int(round(cyf))
         ri, rt = self._ratios(*pos)
-        iso = art.unit(u.unit_type, u.side, u.facing)
-        top = art.unit_top(u.unit_type, u.side, u.facing)
+        af = self._art_facing(u.facing)
+        iso = art.unit(u.unit_type, u.side, af)
+        top = art.unit_top(u.unit_type, u.side, af)
         phase = (sum(map(ord, u.id)) % 7) * 0.9
         bob = 0
         if u.unit_type == UnitType.BOMBER:

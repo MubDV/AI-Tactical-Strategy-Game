@@ -215,8 +215,8 @@ def run_frames(app, seconds, start=1.0):
     return start + n / 60
 
 
-def test_view_button_exists_and_the_v_key_toggles_the_target(app):
-    assert any(b.key == "view" for b in app.hud.buttons(app.scene.state, app.scene.view))
+def test_photo_button_exists_and_the_v_key_toggles_the_target(app):
+    assert any(b.key == "photo" for b in app.hud.buttons(app.scene.state, app.scene.view))
     assert app.scene.cam_target == 0.0
     app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, mod=0, unicode="v"))
     assert app.scene.cam_target == 1.0

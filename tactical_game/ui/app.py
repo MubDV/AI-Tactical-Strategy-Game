@@ -58,6 +58,7 @@ class App:
         self.integer_scale = True
         self.fullscreen = False
         self.debug = False
+        self.want_shot = False                # F12: save the next frame to screenshots/
         self.verbose = False                  # --debug: print frame times and the AI timing line
         self._frame_ms: list = []
         self._last_ai_result = None
@@ -112,6 +113,12 @@ class App:
         self.scene.handle_click(lx, ly)
 
     def handle_event(self, e):
+        photo_event = getattr(self.scene, "photo_event", None)
+        if photo_event is not None and e.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+            if e.type == pygame.MOUSEMOTION:
+                self.mouse_logical = window_to_logical(*e.pos, self.viewport)
+            if photo_event(e):
+                return
         if e.type == pygame.QUIT:
             self.running = False
         elif e.type == pygame.VIDEORESIZE:
@@ -141,16 +148,39 @@ class App:
                 self.toggle_fullscreen()
             elif e.key == pygame.K_F1:
                 self.debug = not self.debug
+            elif e.key == pygame.K_F12:
+                self.want_shot = True
 
     # ---------------------------------------------------------------- frame
     def draw_frame(self, now: float):
         self.scene.draw(self.logical, now)
+        if self.want_shot:
+            self.want_shot = False
+            self.save_shot(now)
         if self.debug:
             fps = self.clock.get_fps()
             mouse = (int(self.mouse_logical[0]), int(self.mouse_logical[1])) if self.mouse_logical else None
             lines = [f"FPS {fps:5.1f}", f"WINDOW {self.window.get_width()}x{self.window.get_height()}  SCALE {self.viewport.scale:.2f}",
                      f"MOUSE {mouse}  SCENE {type(self.scene).__name__}"]
             self.hud.debug_overlay(self.logical, lines)
+
+    def save_shot(self, now: float, folder: str = "screenshots", scale: int = 3):
+        """F12: the current picture (without the debug overlay) as a PNG, three times the logical size (1920x1080)."""
+        import datetime
+        import os
+        path = None
+        try:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, datetime.datetime.now().strftime("ground_zero_%Y%m%d_%H%M%S_%f")[:-3] + ".png")
+            pygame.image.save(pygame.transform.scale(self.logical, (K.LOGICAL_W * scale, K.LOGICAL_H * scale)), path)
+            msg, kind = f"Saved {path}", "info"
+        except (OSError, pygame.error) as err:
+            msg, kind = f"Could not save the screenshot: {err}", "warn"
+        view = getattr(self.scene, "view", None)
+        if view is not None and not getattr(getattr(self.scene, "photo", None), "hud_hidden", False):
+            view.say(msg, now, kind)
+        print(msg, flush=True)
+        return path if kind == "info" else None
 
     def present(self):
         vp = self.viewport

@@ -32,7 +32,7 @@ class GroundRenderer:
         self.bg = bg_plain                                         # backdrop without any grid
         self.grid_iso = T.make_iso_grid()
         self.grid_sq = T.make_square_grid()
-        self._cache: Dict[float, pygame.Surface] = {}
+        self._cache: Dict[tuple, pygame.Surface] = {}
         if HAVE_NUMPY:
             self.iso_rgb = np.transpose(pygame.surfarray.array3d(tiles_iso), (1, 0, 2)).copy()       # (H, W, 3)
             self.iso_a = np.transpose(pygame.surfarray.array_alpha(tiles_iso), (1, 0)).copy()
@@ -47,6 +47,8 @@ class GroundRenderer:
         y0 = max(0, int(min(p[1] for p in corners)) - 2)
         y1 = min(K.LOGICAL_H, int(max(p[1] for p in corners)) + 3)
         w, h = x1 - x0, y1 - y0
+        if w <= 0 or h <= 0:                                       # the board is completely off screen
+            return new_surface(1, 1), (0, 0)
         sx = ((np.arange(x0, x1, dtype=np.float32) + 0.5 - cam.cx) / cam.scale)[None, :]          # (1, w)
         sy = ((np.arange(y0, y1, dtype=np.float32) + 0.5 - cam.cy) / cam.scale)[:, None]          # (h, 1)
         a = cam.p * cam._cp
@@ -55,8 +57,8 @@ class GroundRenderer:
         m = 1.0 - a * v                                                                           # 1 / perspective factor
         half = (BOARD_N - 1) / 2.0
         # grid column and row as  (per-row constant) + (per-row slope) * sx: only a multiply-add per pixel
-        col = (m * cam._c) * sx + (v * cam._s + half)
-        row = (-m * cam._s) * sx + (v * cam._c + half)
+        col = (m * cam._c) * sx + (v * cam._s + half + cam.pan[0])
+        row = (-m * cam._s) * sx + (v * cam._c + half + cam.pan[1])
         inside = (row >= -0.5) & (row < BOARD_N - 0.5) & (col >= -0.5) & (col < BOARD_N - 0.5)
         wt = smoothstep((e - 0.12) / 0.7)                                                         # share of the flat texture
         out = None
@@ -83,8 +85,12 @@ class GroundRenderer:
         for face in cam.visible_faces():
             if face == "S":
                 a, b, base, lip_f, seed = (BOARD_N - 0.5, -0.5), (BOARD_N - 0.5, BOARD_N - 0.5), K.SOIL_LEFT, 0.78, 3
-            else:
+            elif face == "E":
                 a, b, base, lip_f, seed = (-0.5, BOARD_N - 0.5), (BOARD_N - 0.5, BOARD_N - 0.5), K.SOIL_RIGHT, 0.62, 5
+            elif face == "N":                                    # only seen from a free (photo mode) camera
+                a, b, base, lip_f, seed = (-0.5, -0.5), (-0.5, BOARD_N - 0.5), K.SOIL_RIGHT, 0.62, 7
+            else:
+                a, b, base, lip_f, seed = (-0.5, -0.5), (BOARD_N - 0.5, -0.5), K.SOIL_LEFT, 0.78, 11
             (xa, ya), (xb, yb) = cam.ground(*a), cam.ground(*b)
             (xa2, ya2), (xb2, yb2) = cam.ground(*a, -cam.slab), cam.ground(*b, -cam.slab)
             if xa > xb:                                          # left edge first
@@ -124,7 +130,7 @@ class GroundRenderer:
         """The full 640x360 backdrop + board for this camera."""
         if cam.is_iso:
             return self.iso_layer
-        key = cam.e
+        key = cam.key()
         if key in self._cache:
             return self._cache[key]
         e = cam.e
@@ -142,6 +148,7 @@ class GroundRenderer:
         self._slab(out, cam)
         surf, pos = self._ground(cam)
         out.blit(surf, pos)
-        if e >= 1.0:                                              # the settled front view is the same every frame
-            self._cache[key] = out
+        if len(self._cache) >= 6:                                 # a still camera (the usual case) reuses its picture
+            self._cache.clear()
+        self._cache[key] = out
         return out
