@@ -1,6 +1,6 @@
 name: Build Windows exe
 
-# Builds dist/AITacticalGame.exe on a Windows machine and keeps it as a download on the run page.
+# Builds dist/GroundZero.exe on a Windows machine and keeps it as a download on the run page.
 # Starts on every push to main, or by hand: Actions tab > Build Windows exe > Run workflow.
 on:
   push:
@@ -29,9 +29,9 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          $p = Start-Process -FilePath dist\AITacticalGame.exe -ArgumentList "--human","TSB","--screenshot","smoke.png" -Wait -PassThru
+          $p = Start-Process -FilePath dist\GroundZero.exe -ArgumentList "--human","TSB","--screenshot","smoke.png" -Wait -PassThru
           if ($p.ExitCode -ne 0 -or -not (Test-Path smoke.png)) { throw "the exe did not write a screenshot (exit $($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         with:
-          name: AITacticalGame-windows
-          path: dist/AITacticalGame.exe
+          name: GroundZero-windows
+          path: dist/GroundZero.exe

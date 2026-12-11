@@ -1,6 +1,6 @@
-# AI Tactical Strategy Game
+# Ground Zero
 
-By MSA Triad: Mubashir (UI and integration), Anas (rules engine), Sukaina (AI). A human plays against an AI on an 8x8
+An AI tactical strategy game. A human plays against an AI on an 8x8
 isometric board: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
 and explains its choices on screen. All art is drawn by code, so there are no asset files to install.
 
@@ -32,9 +32,9 @@ python -m pytest -q                   # 239 tests, about 3 minutes (the AI self-
 ### One-file app (no Python needed)
 
 * **Windows:** open the **Actions** tab on GitHub, run **Build Windows exe** (it also runs on every push to `main`), and download
-  `AITacticalGame-windows` from the run page. Or build it yourself on a Windows machine with Python: double-click `build_exe.bat`
-  and take `dist\AITacticalGame.exe`.
-* **Linux / macOS:** `./build_exe.sh` gives `dist/AITacticalGame`.
+  `GroundZero-windows` from the run page. Or build it yourself on a Windows machine with Python: double-click `build_exe.bat`
+  and take `dist\GroundZero.exe`.
+* **Linux / macOS:** `./build_exe.sh` gives `dist/GroundZero`.
 * The recipe is `packaging/tactical_game.spec`; the app name is set at its top.
 
 Lineups are three distinct letters from T S C B M (Tank, Sniper, Scout, Bomber, Miner).

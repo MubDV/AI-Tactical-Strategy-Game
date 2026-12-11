@@ -131,6 +131,7 @@ class LineupScene:
         dst.blit(app.art.bg_plain, (0, 0))
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
         hud.text(dst, "CHOOSE YOUR TEAM", K.LOGICAL_W // 2, 14, (255, 255, 255), 2, "midtop")
+        hud.text(dst, "GROUND ZERO", 10, 6, K.ACCENT)
         hud.text(dst, f"PICK {MAX_UNITS} OF {len(ROSTER)}: THE FIRST YOU CLICK TAKES THE FIRST SPAWN SLOT", K.LOGICAL_W // 2, 38, DIM, anchor="midtop")
         for rect, unit_type in zip(self.card_rects, ROSTER):
             self._card(dst, rect, unit_type, mouse, now)

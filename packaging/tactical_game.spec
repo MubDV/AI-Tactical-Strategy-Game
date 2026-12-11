@@ -1,9 +1,9 @@
 # PyInstaller recipe for the game:   pyinstaller packaging/tactical_game.spec
-# Result: dist/AITacticalGame (Windows: dist/AITacticalGame.exe), one file, no console window.
+# Result: dist/GroundZero (Windows: dist/GroundZero.exe), one file, no console window.
 import os
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
-NAME = "AITacticalGame"                      # change the file name here
+NAME = "GroundZero"                      # change the file name here
 
 a = Analysis(
     [os.path.join(ROOT, "run.py")],

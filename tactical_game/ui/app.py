@@ -30,7 +30,7 @@ from .match_scene import MatchScene
 from .renderer import BoardRenderer
 from .scaling import Viewport, compute_viewport, window_to_logical
 
-TITLE = "Tactical Strategy: AI Battle"
+TITLE = "Ground Zero"
 _BY_LETTER = {v: k for k, v in LETTERS.items()}
 
 
@@ -212,7 +212,7 @@ def set_ply_limit(n: int):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m tactical_game", description="Tactical Strategy: AI Battle")
+    ap = argparse.ArgumentParser(prog="python -m tactical_game", description="Ground Zero")
     ap.add_argument("--human", help="skip the lineup screen: your lineup, three distinct letters from T S C B M")
     ap.add_argument("--ai", default="TCM", help="AI lineup when --human is given (default TCM)")
     ap.add_argument("--seed", type=int, default=0, help="match seed when --human is given (default 0)")

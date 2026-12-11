@@ -1,1 +1,1 @@
-"""AI Tactical Strategy Game."""
+"""Ground Zero (an AI tactical strategy game)."""
