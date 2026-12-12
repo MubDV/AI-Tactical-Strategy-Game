@@ -736,23 +736,82 @@ def soldier(kind: str, side: int) -> Mesh:
     return b.mesh()
 
 
+def prism_xz(poly, y0, y1):
+    """A convex side profile (x, z points) pushed out along y from y0 to y1: tank hulls and tracks."""
+    n = len(poly)
+    V = [(x, y0, z) for x, z in poly] + [(x, y1, z) for x, z in poly]
+    F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    F += [(0, i, i + 1) for i in range(1, n - 1)] + [(n, n + i, n + i + 1) for i in range(1, n - 1)]
+    return V, F
+
+
+def _disc_y(b, x, y, z, r, h, color, n=6, **kw):
+    """A flat disc whose axis is the y axis (wheels, badges, smoke launchers), centred on (x, y, z)."""
+    V, F = frustum_vf(0, 0, -h / 2, r, r, h, n, cap_top=True, cap_bottom=True)
+    b.add(xf(V, rx=math.pi / 2, t=(x, y, z)), F, color, centre=(x, y, z), **kw)
+
+
 @obj_override(lambda side: (['tank'], side))
 def tank(side: int) -> Mesh:
+    """A toy-like tank: a huge boxy turret on a short wide hull, interleaved road wheels, a thick barrel with a flared muzzle.
+    Charcoal-grey armour; the team colour is on the trim, turret stripes, roundels, muzzle ring, tow hooks and the pennant."""
     P = palette(side)
+    TEAM, TEAM_D = P["main"], P["dark"]
+    HULL, TURRET, TRACK, RUBBER, STEEL, STEEL_D = (112, 118, 130), (104, 110, 122), (100, 102, 116), (116, 118, 134), (176, 180, 192), (92, 96, 108)
     b = Builder()
-    for sy in (-1, 1):                                                  # tracks with wheels
-        b.add(*box_vf(0, sy * 0.30, 0.0, 0.84, 0.17, 0.17), (52, 54, 62))
-        b.add(*taper_vf(0, sy * 0.30, 0.17, 0.42, 0.085, 0.36, 0.085, 0.045), (70, 72, 82))
-        for k in range(4):
-            b.add(*box_vf(-0.29 + 0.195 * k, sy * 0.39, 0.03, 0.14, 0.03, 0.12), (84, 86, 98))
-    b.add(*taper_vf(0, 0, 0.12, 0.40, 0.25, 0.34, 0.22, 0.17, ox=-0.02), _jit(P["main"], 0.05, 3))          # hull
-    b.add(*taper_vf(0.30, 0, 0.17, 0.16, 0.2, 0.05, 0.19, 0.08, ox=0.02), P["light"])                      # glacis plate
-    b.add(*box_vf(-0.30, 0, 0.29, 0.2, 0.3, 0.05), P["dark"])                                              # engine deck
-    b.add(*frustum_vf(0.02, 0, 0.29, 0.21, 0.16, 0.14, 8, rot=0.39, cap_top=True), _jit(P["light"], 0.05, 4))   # turret
-    b.add(*frustum_vf(0.02, 0, 0.43, 0.08, 0.06, 0.04, 6, cap_top=True), P["dark"])                       # hatch
-    b.add(*cylx_vf(0.12, 0.74, 0.0, 0.38, 0.045, 0.04, 6), (70, 74, 90))                                    # barrel
-    b.add(*cylx_vf(0.70, 0.78, 0.0, 0.38, 0.06, 0.06, 6), DARK)                                             # muzzle
-    b.add(*box_vf(-0.1, 0.12, 0.43, 0.02, 0.02, 0.26), METAL)                                               # antenna
+    for sy in (-1, 1):                                                                                      # tracks and wheels
+        b.add(*prism_xz([(-0.40, 0.02), (0.36, 0.02), (0.45, 0.12), (0.45, 0.20), (0.36, 0.27), (-0.36, 0.27), (-0.45, 0.20), (-0.45, 0.10)],
+                        sy * 0.205, sy * 0.375), TRACK)
+        for k in range(5):                                                                                    # big interleaved road wheels
+            y = sy * (0.384 + 0.010 * (k % 2))
+            _disc_y(b, -0.30 + 0.15 * k, y, 0.14, 0.09, 0.02, _jit(RUBBER, 0.05, k + 2 + sy), n=7)
+            _disc_y(b, -0.30 + 0.15 * k, y + sy * 0.014, 0.14, 0.048, 0.012, STEEL_D, n=6, bias=0.02)
+        for ex, r in ((-0.375, 0.1), (0.375, 0.1)):                                                           # sprocket and idler
+            _disc_y(b, ex, sy * 0.392, 0.15, r, 0.02, _scale(TRACK, 0.85), n=8)
+            _disc_y(b, ex, sy * 0.406, 0.15, r * 0.5, 0.012, STEEL_D, n=6, bias=0.02)
+        b.add(*box_vf(-0.27, sy * 0.275, 0.38, 0.13, 0.11, 0.055), _jit(STEEL_D, 0.05, 4 + sy))             # tool boxes on the fenders
+    b.add(*prism_xz([(-0.40, 0.08), (0.40, 0.08), (0.46, 0.14), (0.46, 0.27), (-0.42, 0.27)], -0.215, 0.215), _jit(HULL, 0.04, 3))   # lower hull
+    b.add(*prism_xz([(-0.42, 0.25), (0.46, 0.25), (0.46, 0.335), (0.30, 0.38), (-0.40, 0.38), (-0.44, 0.33)], -0.36, 0.36), _jit(HULL, 0.04, 7))   # upper hull
+    b.add(*box_vf(0.462, 0, 0.318, 0.02, 0.72, 0.024), TEAM)                                                # front lip trim
+    for sy in (-1, 1):
+        b.add(*box_vf(-0.0, sy * 0.362, 0.358, 0.86, 0.02, 0.024), TEAM)                                    # side trim along the hull top
+        for yy in (0.125, 0.16):                                                                              # tow hooks: two posts and a bar
+            b.add(*box_vf(0.472, sy * yy, 0.13, 0.026, 0.022, 0.1), TEAM)
+        b.add(*box_vf(0.472, sy * 0.1425, 0.115, 0.026, 0.06, 0.024), TEAM)
+        b.add(*box_vf(0.4, sy * 0.28, 0.375, 0.05, 0.065, 0.06), STEEL_D)                                   # headlight housings
+        b.add(*box_vf(0.4255, sy * 0.28, 0.384, 0.012, 0.04, 0.04), (240, 230, 176))                         # lenses
+        b.add(*cylx_vf(-0.43, -0.50, sy * 0.15, 0.2, 0.036, 0.036, 6), STEEL_D)                              # exhausts
+    b.add(*box_vf(-0.26, 0, 0.38, 0.28, 0.44, 0.022), _scale(STEEL_D, 0.85))                                 # engine deck and louvres
+    for k in range(3):
+        b.add(*box_vf(-0.17 - 0.085 * k, 0, 0.4, 0.03, 0.4, 0.012), _scale(STEEL_D, 1.15))
+    b.add(*box_vf(-0.03, 0, 0.38, 0.5, 0.54, 0.2), _jit(TURRET, 0.04, 5))                                    # the big boxy turret
+    b.add(*taper_vf(-0.03, 0, 0.58, 0.25, 0.27, 0.225, 0.245, 0.06), _jit(TURRET, 0.04, 6))                  # its roof lip
+    b.add(*box_vf(-0.32, 0, 0.385, 0.14, 0.4, 0.19), _jit(STEEL_D, 0.05, 8))                                 # stowage bin at the back of the turret
+    b.add(*box_vf(-0.32, 0, 0.575, 0.15, 0.42, 0.015), STEEL_D)
+    b.add(*cylx_vf(0.2, 0.26, 0, 0.5, 0.15, 0.15, 10), STEEL_D)                                              # big bolted mantlet ring
+    for k in range(6):
+        a = math.tau * (k + 0.5) / 6
+        b.add(*box_vf(0.264, 0.125 * math.cos(a), 0.5 + 0.125 * math.sin(a) - 0.0125, 0.012, 0.025, 0.025), STEEL)   # bolts
+    b.add(*cylx_vf(0.26, 0.31, 0, 0.5, 0.1, 0.1, 8), _scale(STEEL_D, 0.8))                                    # gun base
+    b.add(*cylx_vf(0.3, 0.64, 0, 0.5, 0.07, 0.064, 8), (92, 96, 110))                                         # thick barrel
+    b.add(*cylx_vf(0.62, 0.72, 0, 0.5, 0.074, 0.098, 8), STEEL_D)                                             # flared muzzle
+    b.add(*cylx_vf(0.715, 0.75, 0, 0.5, 0.104, 0.104, 8), TEAM)                                               # team-colour muzzle ring
+    b.add(*cylx_vf(0.7505, 0.7525, 0, 0.5, 0.066, 0.066, 8), (14, 14, 18))                                    # dark bore
+    for sy in (-1, 1):
+        b.add(*box_vf(0.2255, sy * 0.255, 0.38, 0.04, 0.045, 0.2), STEEL)                                    # corner pillars on the turret front
+        b.add(*box_vf(0.2255, sy * 0.205, 0.42, 0.013, 0.05, 0.14), TEAM, bias=0.03)                          # team-colour stripes
+        b.add(*box_vf(0.1, sy * 0.2705, 0.42, 0.22, 0.012, 0.045), TEAM, bias=0.03)                           # stripe along the turret side
+        _disc_y(b, -0.14, sy * 0.275, 0.48, 0.07, 0.012, TEAM_D, n=8, bias=0.03)                              # roundel
+        _disc_y(b, -0.14, sy * 0.279, 0.48, 0.038, 0.012, TEAM, n=8, bias=0.05)
+        for k in range(2):
+            _disc_y(b, 0.14 - 0.075 * k, sy * 0.285, 0.55, 0.032, 0.03, STEEL_D)                            # smoke launchers
+    b.add(*frustum_vf(-0.12, -0.1, 0.64, 0.09, 0.08, 0.045, 8, cap_top=True), STEEL_D)                       # commander's cupola
+    V, F = frustum_vf(0, 0, -0.007, 0.085, 0.085, 0.014, 8, cap_top=True, cap_bottom=True)
+    b.add(xf(V, rx=-1.0, t=(-0.12, -0.1 - 0.085 * math.cos(1.0) - 0.012, 0.68 + 0.085 * math.sin(1.0))), F, STEEL, double=True)   # open hatch lid
+    b.add(*frustum_vf(-0.1, 0.13, 0.64, 0.06, 0.055, 0.025, 7, cap_top=True), STEEL_D)                       # loader's hatch
+    b.add(*box_vf(0.12, 0.0, 0.64, 0.06, 0.1, 0.035), (58, 62, 74))                                          # sight block
+    b.add(*box_vf(-0.3, 0.2, 0.575, 0.014, 0.014, 0.2), STEEL)                                                # antenna
+    b.add([(-0.3, 0.2, 0.775), (-0.3, 0.2, 0.7), (-0.4, 0.2, 0.737)], [(0, 1, 2)], TEAM, double=True)         # pennant
     return b.mesh()
 
 
@@ -803,7 +862,7 @@ def tail_rotor_mesh(angle: float) -> Mesh:
 
 
 UNIT_KINDS = {"TANK": "tank", "SNIPER": "sniper", "SCOUT": "scout", "MINER": "miner", "BOMBER": "bomber"}
-UNIT_TOP = {"tank": 0.58, "sniper": 0.86, "scout": 0.82, "miner": 0.86, "bomber": 0.72}   # height of the HP bar anchor above the feet
+UNIT_TOP = {"tank": 0.8, "sniper": 0.86, "scout": 0.82, "miner": 0.86, "bomber": 0.72}   # height of the HP bar anchor above the feet
 UNIT_LIFT = {"bomber": 0.78}                                                                   # hovering height of the Bomber
 
 
