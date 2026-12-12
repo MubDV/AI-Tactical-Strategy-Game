@@ -7,6 +7,7 @@ renderer to sort together with the units. Scenery is placed with a fixed random 
 from __future__ import annotations
 
 import math
+import os
 import random
 from typing import List, Tuple
 
@@ -31,6 +32,9 @@ SKY_TOP, SKY_MID, SKY_LOW = (226, 178, 132), (248, 214, 150), (255, 236, 178)
 LAWN_A, LAWN_B = (140, 202, 86), (102, 166, 60)
 GRASS_A, GRASS_B = (108, 168, 64), (92, 150, 56)
 BOARD_EDGE = (176, 220, 112)
+LAWN_SOFT = os.environ.get("GZ_LAWN", "soft") != "flat"                    # soft mown-checker lawn; GZ_LAWN=flat brings back the old one
+LAWN_RES = 4                                                          # patches per tile side on the soft lawn
+LAWN_SOFT_A, LAWN_SOFT_B, LAWN_MELT = (140, 200, 84), (92, 152, 54), (114, 178, 66)
 GLOW_RGB = (70, 190, 230)
 FLOWER_COLORS = [(250, 246, 226), (255, 222, 96), (255, 156, 184), (255, 150, 70), (210, 150, 240), (255, 255, 255)]
 
@@ -100,6 +104,8 @@ class World:
 
     # ---------------------------------------------------------------- ground
     def _build_ground(self):
+        if LAWN_SOFT:
+            return self._build_soft_ground()
         quads, cols = [], []
 
         def jit(c, i, j, amt):
@@ -115,6 +121,32 @@ class World:
                         quads.append((x - 0.5 + a * 0.5, y - 0.5 + b * 0.5, x + a * 0.5, y + b * 0.5))
                         cols.append(jit(base, r * 2 + a, c * 2 + b, 0.035))
         return {"q": np.array(quads), "c": np.array(cols, dtype=np.float64)}
+
+    def _build_soft_ground(self):
+        """The lawn as a soft light/dark checker: tile edges blend into each other, the grass is mottled, long soft shadow
+        bands run across it and the outer edge melts into the meadow around it (no hard rim)."""
+        n = BOARD_N * LAWN_RES
+        step = 1.0 / LAWN_RES
+        ii, jj = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")           # ii: column, jj: row from the south edge
+        x0, y0 = -HALF - 0.5 + ii * step, -HALF - 0.5 + jj * step
+        cx, cy = x0 + step / 2, y0 + step / 2
+        wave = lambda t: np.tanh(4.0 * np.sin(np.pi * t))                           # a square wave with soft shoulders
+        s = 0.5 + 0.5 * wave(cx + HALF + 0.5) * wave(cy + HALF + 0.5) # 1 on light tiles, 0 on dark ones
+        s = np.clip(s, 0.0, 1.0)
+        # slow mottling plus a little per-patch grain, so the stripes look like mown, uneven grass
+        mott = 0.5 * np.sin(cx * 1.7 + cy * 0.9 + 1.3) + 0.5 * np.sin(cx * 0.8 - cy * 2.1 + 0.4)
+        grain = np.array([[hash01(int(a), int(b), 29) for b in range(n)] for a in range(n)]) - 0.5
+        k = 1.0 + 0.035 * mott + 0.07 * grain
+        # soft diagonal shadow bands (as if long shadows of the trees fell across the lawn)
+        band = np.sin((cx - cy) * 0.95 + 0.6) * 0.5 + 0.5
+        k = k * (1.0 - 0.13 * np.clip((band - 0.55) / 0.45, 0.0, 1.0) ** 1.5)
+        light, dark = np.array(LAWN_SOFT_A, dtype=np.float64), np.array(LAWN_SOFT_B, dtype=np.float64)
+        col = (dark[None, None, :] + (light - dark)[None, None, :] * s[..., None]) * k[..., None]
+        edge = np.minimum.reduce([cx + HALF + 0.5, HALF + 0.5 - cx, cy + HALF + 0.5, HALF + 0.5 - cy])   # distance to the lawn edge
+        w = np.clip(1.0 - edge / 0.55, 0.0, 1.0)[..., None] ** 1.4 * 0.75                           # melt the border into the meadow
+        col = col * (1.0 - w) + np.array(LAWN_MELT, dtype=np.float64)[None, None, :] * w
+        quads = np.stack([x0, y0, x0 + step, y0 + step], axis=-1).reshape(-1, 4)
+        return {"q": quads, "c": col.reshape(-1, 3)}
 
     def _build_flowers(self):
         rnd = random.Random(11)
@@ -388,6 +420,8 @@ class World:
         draw = pygame.draw.polygon
         for i in np.nonzero(vis)[0].tolist():
             draw(surf, col[i].tolist(), pts[i].tolist())
+        if LAWN_SOFT:
+            return
         edge = 0.07                                                      # a pale rim marks the edge of the lawn
         for (x0, y0, x1, y1) in ((-4, -4, 4, -4 + edge), (-4, 4 - edge, 4, 4), (-4, -4, -4 + edge, 4), (4 - edge, -4, 4, 4)):
             E = np.array([(x0, y0, 0.004), (x1, y0, 0.004), (x1, y1, 0.004), (x0, y1, 0.004)])
