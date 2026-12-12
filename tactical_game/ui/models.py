@@ -690,12 +690,13 @@ def _miner(b: Builder, P):
         b.add(*box_vf(0.136, sy * 0.066, 0.592, 0.016, 0.042, 0.05), (248, 246, 238))                       # eyes: white
         b.add(*box_vf(0.143, sy * 0.062, 0.598, 0.012, 0.024, 0.034), (46, 30, 24))                         # pupil, looking at the front
         b.add(*box_vf(0.134, sy * 0.07, 0.65, 0.022, 0.066, 0.016), (60, 42, 34))                           # thick eyebrows
-        b.add(*box_vf(0.123, sy * 0.1, 0.536, 0.012, 0.05, 0.034), FACE_D)                                  # soot on the cheeks
-    b.add(*ellipsoid_vf(0.166, 0, 0.56, 0.042, 0.042, 0.04, 6, 2), (232, 134, 108))                         # big round nose
-    b.add(*box_vf(0.134, 0, 0.482, 0.02, 0.1, 0.028), (74, 36, 34))                                         # mouth
-    b.add(*box_vf(0.139, 0, 0.502, 0.012, 0.075, 0.016), (250, 246, 236))                                   # teeth
+    b.add(*ellipsoid_vf(0.02, 0, 0.5, 0.1, 0.14, 0.095, 10, 3), FACE)                                       # round full jaw and chin
+    b.add(*ellipsoid_vf(0.162, 0, 0.568, 0.04, 0.046, 0.038, 6, 2), (234, 140, 114))                        # round nose
+    b.add(*box_vf(0.138, 0, 0.474, 0.016, 0.115, 0.026), (104, 48, 44))                                       # wide smile
     for sy in (-1, 1):
-        b.add(*box_vf(0.126, sy * 0.058, 0.498, 0.014, 0.022, 0.03), (74, 36, 34))                          # the corners of the grin curl up
+        b.add(*box_vf(0.13, sy * 0.066, 0.492, 0.016, 0.03, 0.026), (86, 40, 36))                           # the corners curl up into dimples
+        b.add(*box_vf(0.126, sy * 0.095, 0.51, 0.014, 0.02, 0.024), (86, 40, 36))
+    b.add(*box_vf(0.147, 0, 0.481, 0.006, 0.088, 0.018), (250, 246, 236))                                    # teeth: a flat strip inside the grin
     HAT, HAT_D = (156, 114, 58), (116, 82, 40)
     hz = 0.035
     b.add(*ellipsoid_vf(0, 0, 0.665 + hz, 0.185, 0.2, 0.15, 10, 3, zmin=0.0), _jit(HAT, 0.04, 4))           # hard hat
