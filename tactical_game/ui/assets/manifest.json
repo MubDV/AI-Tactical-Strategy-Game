@@ -44,7 +44,7 @@
     {
       "id": "unit_models",
       "kind": "unit",
-      "what": "Tank, Sniper, Scout, Bomber (helicopter with spinning rotors) and Miner as 3D low-poly models in both team colours",
+      "what": "Tank, Sniper, Scout, Bomber (a soldier with a missile launcher) and Miner as 3D low-poly models in both team colours",
       "file": null,
       "source": "original, built by code (ui/models.py, ui/scene3d.py)",
       "licence": "original work by the team, no third-party material"

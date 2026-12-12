@@ -36,8 +36,8 @@ MAX_INTERNAL = 3.0                                          # never fill polygon
 HL_STYLE = {"move": (K.HL_MOVE, 88, 235), "attack": (K.HL_ATTACK, 104, 235), "burrow": (K.HL_BURROW, 96, 235)}
 SHADOW_COL = (20, 44, 28, 120)
 SHADOW_BOX = {UnitType.TANK: (0.36, 0.5), UnitType.SNIPER: (0.17, 0.8), UnitType.SCOUT: (0.16, 0.75),
-              UnitType.MINER: (0.18, 0.8), UnitType.BOMBER: (0.30, 0.1)}
-HEAD = {UnitType.TANK: 0.62, UnitType.SNIPER: 0.9, UnitType.SCOUT: 0.86, UnitType.MINER: 0.92, UnitType.BOMBER: 1.62}   # tiles above the feet
+              UnitType.MINER: (0.18, 0.8), UnitType.BOMBER: (0.2, 0.8)}
+HEAD = {UnitType.TANK: 0.62, UnitType.SNIPER: 0.9, UnitType.SCOUT: 0.86, UnitType.MINER: 0.92, UnitType.BOMBER: 0.92}   # tiles above the feet
 
 
 def hp_color(frac: float):
@@ -185,7 +185,7 @@ class BoardRenderer:
         phase = (sum(map(ord, u.id)) % 7) * 0.9
         sliding = u.id in view.slides
         hop = 0.0
-        if sliding and u.unit_type not in (UnitType.TANK, UnitType.BOMBER):
+        if sliding and u.unit_type != UnitType.TANK:
             hop = 0.07 * abs(math.sin(now * 20.0 + phase))
         tint = 0.0
         if any(f.unit_id == u.id for f in view.flashes):
@@ -265,20 +265,12 @@ class BoardRenderer:
         """A soft cast shadow with a little contact shading under the feet."""
         r, h = SHADOW_BOX[u.unit_type]
         shapes = []
-        if u.unit_type == UnitType.BOMBER:
-            lift = M.UNIT_LIFT["bomber"]
-            from .scene3d import SHADOW_DIR
-            sx_, sy_ = x + SHADOW_DIR[0] * lift, y + SHADOW_DIR[1] * lift
-            pts = self._poly(cam, shadow_polygon(sx_, sy_, r, h, 0.7), 0.008, ws)
-            if pts:
-                shapes.append((pts, (176, 190, 208)))
-        else:
-            ring = self._poly(cam, L.ellipse_pts(x, y, r * 1.7, r * 1.7, 12), 0.006, ws)
-            if ring:
-                shapes.append((ring, L.CONTACT_MUL))
-            pts = self._poly(cam, shadow_polygon(x, y, r, h, 0.8), 0.008, ws)
-            if pts:
-                shapes.append((pts, L.SHADOW_MUL))
+        ring = self._poly(cam, L.ellipse_pts(x, y, r * 1.7, r * 1.7, 12), 0.006, ws)
+        if ring:
+            shapes.append((ring, L.CONTACT_MUL))
+        pts = self._poly(cam, shadow_polygon(x, y, r, h, 0.8), 0.008, ws)
+        if pts:
+            shapes.append((pts, L.SHADOW_MUL))
         L.soft_multiply(layer, shapes, max(3, int(round(1.8 * ws))), fine=fine)
 
     def _marker(self, layer, cam, ws, u: Unit, x, y, selected: bool, danger: bool):

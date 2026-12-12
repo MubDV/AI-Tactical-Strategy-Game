@@ -42,9 +42,9 @@ def render_unit(utype: UnitType, side: Side, size: int, supersample: int = 3) ->
     from .scene3d import Batch, unit_parts
     S = size * supersample
     yaw_cam = math.radians(52.0) + (math.pi if side == Side.AI else 0.0)
-    k = {UnitType.TANK: 7.0, UnitType.BOMBER: 5.2}.get(utype, 8.6)
+    k = {UnitType.TANK: 7.0}.get(utype, 8.6)
     cam = Camera(yaw_cam, math.radians(24.0), 1.0, dist=9.0, focal=S * k, centre=(S / 2, S * 0.52),
-                 target_z=1.0 if utype == UnitType.BOMBER else 0.40)
+                 target_z=0.40)
     surf = pygame.Surface((S, S), pygame.SRCALPHA)
     batch = Batch()
     batch.extend(unit_parts(utype, side, 0.0, 0.0, math.pi if side == Side.AI else 0.0, now=0.3, track=False))

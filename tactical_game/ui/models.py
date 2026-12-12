@@ -739,9 +739,9 @@ def _trooper(b: Builder, P, kind: str):
     for sy in (-1, 1):
         _limb_sleeve = _camo(CA, CB, CC, 9 + int(sy))
         sh = (0.0, sy * 0.178, 0.415)
-        if kind == "sniper":                                                                                  # both hands on the rifle
-            el = (0.06, sy * 0.2, 0.285)
-            ha = (0.24, -0.06, 0.285) if sy < 0 else (0.42, 0.065, 0.31)
+        if kind == "sniper":                                                                                  # rifle up at the shoulder, both hands on it
+            el = (0.08, -0.215, 0.32) if sy < 0 else (0.17, 0.1, 0.335)
+            ha = (0.25, -0.145, 0.355) if sy < 0 else (0.42, -0.115, 0.375)
         elif sy < 0:                                                                                          # the scout's gun arm is stretched out
             el = (0.1, -0.2, 0.34)
             ha = (0.27, -0.075, 0.37)
@@ -771,21 +771,22 @@ def _trooper(b: Builder, P, kind: str):
         for k in range(3):                                                                                    # foliage stuck in the helmet net
             b.add(*box_vf(-0.08 + 0.07 * k, -0.07 + 0.07 * (k % 2), 0.82, 0.05, 0.03, 0.035), (60, 120, 46))
         b.add(*box_vf(0.11, 0, 0.255, 0.03, 0.3, 0.012), (56, 84, 40))
-        # --- the sniper rifle: wooden stock, steel receiver, scope with a team ring, long barrel, folded bipod
-        b.add(*box_vf(0.17, 0, 0.255, 0.13, 0.05, 0.1), (126, 80, 46))                                       # stock
-        b.add(*box_vf(0.1, 0, 0.275, 0.05, 0.05, 0.07), (110, 70, 42))                                       # butt
-        b.add(*box_vf(0.3, 0, 0.28, 0.2, 0.05, 0.07), (92, 98, 112))                                          # receiver
-        b.add(*box_vf(0.27, 0, 0.225, 0.04, 0.035, 0.06), (80, 86, 100))                                      # magazine
-        b.add(*cylx_vf(0.25, 0.42, 0, 0.358, 0.03, 0.03, 8), (76, 82, 96))                                   # scope tube
-        b.add(*cylx_vf(0.245, 0.27, 0, 0.358, 0.04, 0.04, 8), (150, 156, 170))
-        b.add(*cylx_vf(0.4, 0.425, 0, 0.358, 0.04, 0.04, 8), (150, 156, 170))
-        b.add(*cylx_vf(0.31, 0.34, 0, 0.358, 0.034, 0.034, 8), P["main"])                                    # team-colour ring on the scope
-        b.add(*box_vf(0.3, 0, 0.318, 0.03, 0.025, 0.03), (76, 82, 96))                                       # scope mount
-        b.add(*cylx_vf(0.4, 0.8, 0, 0.292, 0.018, 0.014, 6), (76, 82, 96))                                   # long barrel
-        b.add(*cylx_vf(0.78, 0.82, 0, 0.292, 0.03, 0.03, 6), (60, 64, 76))                                   # muzzle brake
+        # --- the sniper rifle, raised to the shoulder: wooden stock, steel receiver, scope with a team ring, long barrel, bipod
+        Y, Z = -0.15, 0.12
+        b.add(*box_vf(0.1, Y, 0.255 + Z, 0.16, 0.05, 0.1), (126, 80, 46))                                    # stock against the shoulder
+        b.add(*box_vf(0.02, Y, 0.275 + Z, 0.05, 0.05, 0.075), (110, 70, 42))                                 # butt
+        b.add(*box_vf(0.27, Y, 0.28 + Z, 0.2, 0.05, 0.07), (92, 98, 112))                                    # receiver
+        b.add(*box_vf(0.25, Y, 0.225 + Z, 0.04, 0.035, 0.06), (80, 86, 100))                                 # magazine
+        b.add(*cylx_vf(0.22, 0.4, Y, 0.358 + Z, 0.03, 0.03, 8), (76, 82, 96))                                # scope tube
+        b.add(*cylx_vf(0.215, 0.24, Y, 0.358 + Z, 0.04, 0.04, 8), (150, 156, 170))
+        b.add(*cylx_vf(0.38, 0.405, Y, 0.358 + Z, 0.04, 0.04, 8), (150, 156, 170))
+        b.add(*cylx_vf(0.28, 0.31, Y, 0.358 + Z, 0.034, 0.034, 8), P["main"])                                # team-colour ring on the scope
+        b.add(*box_vf(0.27, Y, 0.318 + Z, 0.03, 0.025, 0.03), (80, 86, 100))                                 # scope mount
+        b.add(*cylx_vf(0.37, 0.78, Y, 0.292 + Z, 0.018, 0.014, 6), (76, 82, 96))                             # long barrel
+        b.add(*cylx_vf(0.76, 0.8, Y, 0.292 + Z, 0.03, 0.03, 6), (60, 64, 76))                                # muzzle brake
         for sy in (-1, 1):
             V, F = box_vf(0, 0, -0.07, 0.012, 0.012, 0.07)
-            b.add(xf(V, rx=sy * 0.5, t=(0.56, sy * 0.012, 0.29)), F, (92, 98, 112), centre=(0.56, 0, 0.27))   # bipod legs
+            b.add(xf(V, rx=sy * 0.5, t=(0.54, Y + sy * 0.012, 0.29 + Z)), F, (92, 98, 112), centre=(0.54, Y, 0.27 + Z))   # bipod legs
     else:                                                                                                     # scout
         b.add(*box_vf(0.1, 0, 0.64, 0.06, 0.28, 0.04), (150, 226, 246))                                      # goggles pushed up on the helmet
         b.add(*box_vf(0.11, 0, 0.675, 0.03, 0.29, 0.022), (60, 70, 44))                                      # goggle strap
@@ -802,6 +803,71 @@ def _trooper(b: Builder, P, kind: str):
         b.add(*cylx_vf(0.43, 0.48, -0.075, 0.385, 0.014, 0.012, 6), (60, 64, 76))                            # barrel tip
 
 
+def _bomber(b: Builder, P):
+    """The Bomber: a stocky soldier in a round green helmet (team-colour band), big black moustache and red nose, yellow gloves,
+    crossed tan straps and a bulky shoulder-height missile launcher: green tube, dark square muzzle block, scope with a lid,
+    orange pistol grip and a magazine grip with a team-colour band."""
+    GREEN, GREEN_D, GREEN_L = (92, 138, 64), (72, 114, 52), (120, 164, 80)
+    TAN, TAN_D, GLOVE, SHOE = (200, 168, 104), (154, 122, 70), (200, 184, 70), (112, 128, 118)
+    FACE, MOU = (232, 160, 132), (36, 32, 34)
+    for sy in (-0.078, 0.078):                                                                              # grey shoes, tan socks, green shorts
+        b.add(*box_vf(0.035, sy, 0.0, 0.215, 0.12, 0.085), _jit(SHOE, 0.05, 3))
+        b.add(*box_vf(0.045, sy, 0.0, 0.23, 0.13, 0.022), (70, 80, 74))
+        b.add(*box_vf(0.0, sy, 0.085, 0.085, 0.085, 0.07), TAN)
+        b.add(*box_vf(0.0, sy, 0.15, 0.115, 0.115, 0.1), _jit(GREEN_D, 0.05, 4))
+    b.add(*taper_vf(0, 0, 0.22, 0.108, 0.155, 0.1, 0.145, 0.24), _jit(GREEN, 0.05, 2))                      # green jacket
+    b.add(*box_vf(0.0, 0, 0.215, 0.22, 0.31, 0.035), (62, 56, 44))                                         # belt
+    b.add(*box_vf(0.112, 0, 0.217, 0.02, 0.06, 0.03), (176, 180, 188))                                     # square buckle
+    _limb(b, (0.108, -0.11, 0.45), (0.108, 0.11, 0.25), 0.045, TAN_D)                                       # crossed straps
+    _limb(b, (0.108, 0.11, 0.45), (0.108, -0.11, 0.25), 0.045, TAN_D)
+    b.add(*box_vf(0.0, 0.165, 0.2, 0.09, 0.07, 0.1), _jit(SHOE, 0.05, 6))                                  # grey pouch on the hip
+    b.add(*box_vf(0.0, 0, 0.45, 0.19, 0.31, 0.04), _jit(GREEN_L, 0.04, 8))                                  # shoulders
+    b.add(*box_vf(-0.1, 0, 0.26, 0.07, 0.2, 0.17), _jit(TAN_D, 0.05, 10))                                  # small pack
+    for sy in (-1, 1):                                                                                       # arms: right on the pistol grip, left on the magazine grip
+        sh = (0.0, sy * 0.178, 0.415)
+        el = (0.06, sy * 0.2, 0.29) if sy < 0 else (0.1, sy * 0.2, 0.28)
+        ha = (0.2, -0.045, 0.235) if sy < 0 else (0.4, 0.045, 0.23)
+        _limb(b, sh, el, 0.09, _jit(GREEN, 0.05, 11 + int(sy)))
+        _limb(b, el, ha, 0.09, _jit(GREEN, 0.05, 14 + int(sy)), cuff=GREEN_D, hand=GLOVE)
+    b.add(*ellipsoid_vf(0, 0, 0.575, 0.158, 0.175, 0.155, 10, 4), FACE)                                    # big head
+    b.add(*ellipsoid_vf(0.02, 0, 0.48, 0.1, 0.14, 0.095, 10, 3), FACE)                                     # round jaw
+    for sy in (-1, 1):
+        b.add(*ellipsoid_vf(0, sy * 0.172, 0.57, 0.03, 0.025, 0.045, 6, 2), FACE)                           # ears
+        b.add(*box_vf(0.134, sy * 0.066, 0.578, 0.016, 0.046, 0.046), (250, 248, 242))                      # eyes
+        b.add(*box_vf(0.143, sy * 0.064, 0.58, 0.012, 0.028, 0.034), (28, 20, 18))
+        b.add(*box_vf(0.128, sy * 0.07, 0.628, 0.022, 0.07, 0.018), (40, 32, 30))                           # heavy brows
+    b.add(*ellipsoid_vf(0.162, 0, 0.552, 0.05, 0.05, 0.046, 6, 2), (236, 92, 82))                           # big red nose
+    b.add(*box_vf(0.14, 0, 0.508, 0.03, 0.11, 0.036), MOU)                                                  # thick black moustache
+    for sy in (-1, 1):
+        b.add(*box_vf(0.126, sy * 0.062, 0.488, 0.028, 0.045, 0.05), MOU)
+    b.add(*box_vf(0.128, 0, 0.455, 0.026, 0.07, 0.05), MOU)                                                 # chin beard
+    HEL = _jit((86, 150, 64), 0.05, 12)
+    b.add(*ellipsoid_vf(0, 0, 0.7, 0.19, 0.205, 0.14, 10, 3, zmin=-0.4), HEL)                               # round green helmet
+    b.add(*frustum_vf(0, 0, 0.648, 0.205, 0.205, 0.016, 10, sy=1.08, cap_top=True, cap_bottom=True), (66, 112, 52))   # rim
+    b.add(*frustum_vf(0, 0, 0.66, 0.188, 0.188, 0.045, 10, sy=1.08), P["main"])                             # wide team-colour band
+    # --- the launcher
+    LG, LD, LDK = (84, 146, 58), (72, 76, 88), (40, 42, 50)
+    b.add(*box_vf(0.32, 0, 0.265, 0.36, 0.13, 0.125), _jit(LG, 0.04, 20))                                     # green tube
+    b.add(*box_vf(0.36, 0, 0.265, 0.02, 0.133, 0.128), (236, 222, 70))                                       # yellow stripe
+    b.add(*box_vf(0.4, 0, 0.265, 0.015, 0.133, 0.128), LDK)
+    b.add(*box_vf(0.12, 0, 0.25, 0.07, 0.17, 0.16), LD)                                                    # rear block
+    b.add(*box_vf(0.55, 0, 0.245, 0.1, 0.19, 0.175), LD)                                                      # square muzzle block
+    b.add(*cylx_vf(0.6, 0.606, 0, 0.33, 0.062, 0.062, 8), (110, 116, 130))                                  # muzzle ring
+    b.add(*cylx_vf(0.6, 0.608, 0, 0.33, 0.046, 0.046, 8), (12, 12, 16))                                     # the hole
+    for sy in (-1, 1):
+        for sz in (-1, 1):
+            b.add(*box_vf(0.602, sy * 0.068, 0.33 + sz * 0.06 - 0.0125, 0.012, 0.025, 0.025), (150, 156, 170))   # corner bolts
+        b.add(*box_vf(0.12, sy * 0.0, 0.17, 0.012, 0.13, 0.085), LDK) if sy > 0 else None                   # hanging back flap
+    b.add(*box_vf(0.545, 0, 0.165, 0.012, 0.15, 0.09), LDK)                                                 # hanging front flap
+    b.add(*cylx_vf(0.26, 0.42, 0, 0.405, 0.028, 0.03, 8), LDK)                                              # scope
+    b.add(*cylx_vf(0.254, 0.262, 0, 0.405, 0.03, 0.03, 8), (150, 226, 240), emissive=True)                  # lens
+    b.add(*cylx_vf(0.415, 0.43, 0, 0.405, 0.036, 0.036, 8), LD)                                             # scope lid
+    b.add(*box_vf(0.3, 0, 0.375, 0.05, 0.035, 0.03), LDK)                                                   # scope mount
+    b.add(*box_vf(0.2, 0, 0.19, 0.04, 0.045, 0.085), (226, 124, 40))                                        # orange pistol grip
+    b.add(*box_vf(0.4, 0, 0.17, 0.05, 0.055, 0.1), _jit(LG, 0.04, 21))                                      # magazine grip
+    b.add(*box_vf(0.4, 0, 0.2, 0.052, 0.058, 0.035), P["main"])                                             # team-colour band on it
+
+
 @obj_override(lambda kind, side: ([kind], side))
 def soldier(kind: str, side: int) -> Mesh:
     P = palette(side)
@@ -810,6 +876,8 @@ def soldier(kind: str, side: int) -> Mesh:
         _trooper(b, P, kind)
     elif kind == "miner":
         _miner(b, P)
+    elif kind == "bomber":
+        _bomber(b, P)
     return b.mesh()
 
 
@@ -892,60 +960,11 @@ def tank(side: int) -> Mesh:
     return b.mesh()
 
 
-@obj_override(lambda side: (['helicopter'], side))
-def helicopter(side: int) -> Mesh:
-    """The Bomber hovering: built with its skids at z = 0; the renderer lifts it. Rotors are separate (rotor_mesh)."""
-    P = palette(side)
-    b = Builder()
-    z = 0.30
-    belly = _scale(P["dark"], 0.8)
-
-    def col(n, cen, i):
-        return belly if n[2] < -0.35 else _jit(P["main"], 0.05, 5)(n, cen, i)
-
-    b.add(*ellipsoid_vf(0.0, 0, z + 0.2, 0.44, 0.21, 0.21, 10, 3, 0.0), col)                              # fuselage
-    b.add(*ellipsoid_vf(0.22, 0, z + 0.27, 0.24, 0.17, 0.15, 8, 3, 0.0), (160, 226, 246))                 # canopy
-    b.add(*cylx_vf(-0.30, -1.08, 0.0, z + 0.26, 0.085, 0.045, 6), _scale(P["dark"], 1.05))               # tail boom
-    b.add(*box_vf(-1.02, 0, z + 0.26, 0.14, 0.03, 0.26), P["main"])                                        # fin
-    b.add(*box_vf(-0.98, 0, z + 0.30, 0.1, 0.30, 0.025), P["dark"])                                        # stabiliser
-    for sy in (-1, 1):                                                                                      # skids and struts
-        b.add(*box_vf(0.05, sy * 0.21, 0.0, 0.78, 0.045, 0.04), DARK)
-        b.add(*box_vf(0.22, sy * 0.19, 0.04, 0.04, 0.04, z + 0.05), DARK)
-        b.add(*box_vf(-0.14, sy * 0.19, 0.04, 0.04, 0.04, z + 0.05), DARK)
-        b.add(*box_vf(0.2, sy * 0.27, z + 0.12, 0.34, 0.07, 0.07), (62, 66, 80))                          # missile pods
-        b.add(*box_vf(0.38, sy * 0.27, z + 0.13, 0.05, 0.075, 0.075), (255, 110, 90))
-    b.add(*frustum_vf(0.0, 0, z + 0.4, 0.05, 0.04, 0.1, 6, cap_top=True), DARK)                           # mast
-    return b.mesh()
-
-
-def rotor_mesh(angle: float) -> Mesh:
-    b = Builder()
-    for k in range(2):
-        a = angle + k * math.pi / 2
-        V, F = box_vf(0, 0, 0.0, 1.5, 0.075, 0.018)
-        b.add(xf(V, rz=a, t=(0.0, 0.0, 0.0)), F, (40, 44, 58))
-        V, F = box_vf(0, 0, 0.0, 1.5, 0.03, 0.02)
-        b.add(xf(V, rz=a, t=(0.0, 0.0, 0.012)), F, (150, 156, 176))
-    b.add(*frustum_vf(0, 0, -0.01, 0.06, 0.04, 0.04, 6, cap_top=True), (70, 76, 96))
-    return b.mesh()
-
-
-def tail_rotor_mesh(angle: float) -> Mesh:
-    b = Builder()
-    for k in range(2):
-        V, F = box_vf(0, 0, -0.17, 0.02, 0.04, 0.34)
-        b.add(xf(V, rx=angle + k * math.pi / 2), F, (60, 64, 80))
-    return b.mesh()
-
-
 UNIT_KINDS = {"TANK": "tank", "SNIPER": "sniper", "SCOUT": "scout", "MINER": "miner", "BOMBER": "bomber"}
-UNIT_TOP = {"tank": 0.8, "sniper": 0.86, "scout": 0.82, "miner": 0.86, "bomber": 0.72}   # height of the HP bar anchor above the feet
-UNIT_LIFT = {"bomber": 0.78}                                                                   # hovering height of the Bomber
+UNIT_TOP = {"tank": 0.8, "sniper": 0.86, "scout": 0.82, "miner": 0.86, "bomber": 0.86}   # height of the HP bar anchor above the feet
 
 
 def unit_mesh(kind: str, side: int) -> Mesh:
     if kind == "tank":
         return tank(side)
-    if kind == "bomber":
-        return helicopter(side)
     return soldier(kind, side)

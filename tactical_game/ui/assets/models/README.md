@@ -1,14 +1,14 @@
 # 3D model files (OBJ)
 
 Drop a `.obj` here and the game uses it instead of the code-built model of the same name. Delete it and the code-built
-model comes back. Rotors, flags and everything that animates stay in code.
+model comes back. Flags and everything that animates stay in code.
 
 ## File names
 
 | Model | File | Notes |
 |---|---|---|
-| Tank, Sniper, Scout, Miner | `tank.obj`, `sniper.obj`, `scout.obj`, `miner.obj` | one file per unit, facing +X |
-| Bomber body | `helicopter.obj` | no rotors (they spin in code), standing on z = 0 |
+| Tank, Sniper, Scout, Miner, Bomber | `tank.obj`, `sniper.obj`, `scout.obj`, `miner.obj`, `bomber.obj` | one file per unit, facing +X |
+| Bomber | `bomber.obj` | a soldier with a launcher, one file, facing +X |
 | Cabin | `house.obj` | door on the +X side |
 | Pine, round tree, bush | `pine.obj`, `round_tree.obj`, `bush.obj` | `pine_0.obj`, `pine_1.obj`... add variants |
 | Boulder, pebble, tuft, hill | `boulder.obj` (grass cap), `boulder_plain.obj`, `pebble.obj`, `tuft.obj`, `hill_soft.obj`, `hill_rocky.obj` | |

@@ -128,16 +128,6 @@ def unit_parts(utype, side, x: float, y: float, yaw: float, now: float = 0.0, ph
     sd = 1 if getattr(side, "name", "") == "HUMAN" or side == 1 else 2
     mesh = M.unit_mesh(kind, sd)
     z = -sink
-    if kind == "bomber":
-        z += M.UNIT_LIFT["bomber"] * scale + 0.05 * math.sin(now * 3.0 + phase)
-        top = 0.5
-    else:
-        z += hop
-        top = None
-    parts = [place(mesh, x, y, z, yaw, scale, tint, track=track, key=key, lift_centre=top)]
-    if kind == "bomber":
-        hub = 0.81 * scale
-        parts.append(place(M.rotor_mesh(now * 26.0 + phase), x, y, z + hub, yaw, scale, tint, lift_centre=hub + 0.4))
-        tx, ty = _local(x, y, yaw, -1.08 * scale, 0.06 * scale)
-        parts.append(place(M.tail_rotor_mesh(now * 30.0 + phase), tx, ty, z + 0.56 * scale, yaw, scale, tint, lift_centre=0.4))
+    z += hop
+    parts = [place(mesh, x, y, z, yaw, scale, tint, track=track, key=key)]
     return parts

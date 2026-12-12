@@ -214,7 +214,7 @@ def export_all(out_dir: str) -> List[str]:
     os.makedirs(out_dir, exist_ok=True)
     items = {"pine": M.pine(0), "round_tree": M.round_tree(0), "bush": M.bush(0), "boulder": M.boulder(0, True),
              "pebble": M.pebble(0), "tuft": M.tuft(0), "house": M.house(1), "tank": M.tank(1), "sniper": M.soldier("sniper", 1),
-             "scout": M.soldier("scout", 1), "miner": M.soldier("miner", 1), "helicopter": M.helicopter(1)}
+             "scout": M.soldier("scout", 1), "miner": M.soldier("miner", 1), "bomber": M.soldier("bomber", 1)}
     done = []
     for name, mesh in items.items():
         write_obj(mesh, os.path.join(out_dir, name + ".obj"), name)

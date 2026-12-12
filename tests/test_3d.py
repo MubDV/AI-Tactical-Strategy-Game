@@ -19,8 +19,7 @@ from tactical_game.ui.world import World, cell_xy
 
 def all_meshes():
     out = {"pine": M.pine(0), "round_tree": M.round_tree(1), "bush": M.bush(2), "boulder": M.boulder(3), "pebble": M.pebble(0),
-           "hill": M.hill(1, True), "tuft": M.tuft(0), "house": M.house(1), "flag": M.flag_mesh((200, 60, 60), 0.7),
-           "rotor": M.rotor_mesh(0.4), "tail_rotor": M.tail_rotor_mesh(0.4)}
+           "hill": M.hill(1, True), "tuft": M.tuft(0), "house": M.house(1), "flag": M.flag_mesh((200, 60, 60), 0.7)}
     for kind in ("tank", "sniper", "scout", "miner", "bomber"):
         for side in (1, 2):
             out[f"{kind}{side}"] = M.unit_mesh(kind, side)
@@ -78,12 +77,9 @@ def test_units_turn_with_their_yaw():
     assert p1.V[:, 1].max() > p1.V[:, 0].max()           # turned to the North: longer along y
 
 
-def test_bomber_hovers_and_has_spinning_rotors():
+def test_bomber_is_a_soldier_standing_on_the_ground():
     parts = unit_parts(UnitType.BOMBER, Side.HUMAN, 0.0, 0.0, 0.0, 1.0)
-    assert len(parts) == 3 and parts[0].V[:, 2].min() > 0.5
-    a = unit_parts(UnitType.BOMBER, Side.HUMAN, 0.0, 0.0, 0.0, 1.0)[1]
-    b = unit_parts(UnitType.BOMBER, Side.HUMAN, 0.0, 0.0, 0.0, 1.05)[1]
-    assert not np.allclose(a.V, b.V)
+    assert len(parts) == 1 and abs(parts[0].V[:, 2].min()) < 1e-6 and parts[0].V[:, 2].max() < 1.0
 
 
 def test_the_world_has_props_on_every_wall_cover_and_base_cell():
