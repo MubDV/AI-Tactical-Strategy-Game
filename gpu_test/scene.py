@@ -8,12 +8,11 @@ import numpy as np
 
 from tactical_game.config import GameConfig
 from tactical_game.ui import island as I
-from tactical_game.ui import models as GM
 
 from . import floating as FL
 from . import meshes as M
-from . import miner as MN
 from . import tank as TK
+from . import troops as TR
 
 CFG = GameConfig()
 HEADING = math.radians(36.0)                  # the camera looks north-west: your base at the back left, the AI's at the front right
@@ -333,10 +332,8 @@ class Scene:
                 x, y = world(p)
                 if kind == "tank":
                     geo, size = TK.tank("blue" if sd == 1 else "red"), 0.98
-                elif kind == "miner":
-                    geo, size = MN.miner("blue" if sd == 1 else "red"), 1.05
                 else:
-                    geo, size = M.from_game(GM.unit_mesh(kind, sd)), 1.05
+                    geo, size = TR.troop(kind, "blue" if sd == 1 else "red"), 1.05
                 self.add(f"unit_{kind}_{sd}", geo, x, y, 0, size, yaw)
                 self.darken(x, y, 0.40, 0.5)
                 self.blocked.append((x, y, 0.22))

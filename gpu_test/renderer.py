@@ -55,8 +55,8 @@ class View:
         self.reset()
 
     def reset(self):
-        if self.mode == "showroom":                                 # close to the tanks
-            self.yaw, self.pitch, self.dist, self.fov = 0.0, math.radians(24.0), 7.0, math.radians(30.0)
+        if self.mode == "showroom":                                 # close to the units
+            self.yaw, self.pitch, self.dist, self.fov = 0.0, math.radians(31.0), 9.0, math.radians(30.0)
             self.target = np.array((0.0, 0.0, 0.40))
         elif self.mode == "meadow":                                 # the reference picture's own camera
             self.yaw, self.pitch, self.dist, self.fov = S.REF["yaw"], S.REF["pitch"], S.REF["dist"], S.REF["fov"]
