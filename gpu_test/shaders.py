@@ -18,7 +18,8 @@ float noise(vec2 p) {
 }
 
 float shadow_at(vec3 p, vec3 n) {
-    vec4 q = u_light * vec4(p + n * 0.045, 1.0);
+    float graze = 1.0 - clamp(dot(n, u_sun_dir), 0.0, 1.0);            // surfaces the sun skims need more room
+    vec4 q = u_light * vec4(p + n * (0.045 + 0.10 * graze * graze * graze), 1.0);
     vec3 s = q.xyz / q.w * 0.5 + 0.5;
     if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
     s.z -= 0.0018;

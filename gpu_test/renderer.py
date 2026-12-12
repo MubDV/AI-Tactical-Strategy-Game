@@ -99,8 +99,9 @@ class Renderer:
         d /= np.linalg.norm(d)
         el = math.radians(31.0)
         self.sun = np.array([d[0] * math.cos(el), d[1] * math.cos(el), math.sin(el)])
-        view = look_at(self.sun * 30.0, np.zeros(3))
-        self.light = ortho(*((15.0, 11.0) if scene.mode == "meadow" else (10.5, 8.0)), 8.0, 55.0) @ view
+        middle = np.zeros(3) if scene.mode == "meadow" else np.array([0.0, 0.0, -3.5])      # the island hangs low
+        view = look_at(middle + self.sun * 30.0, middle)
+        self.light = ortho(*((15.0, 11.0) if scene.mode == "meadow" else (11.0, 10.5)), 8.0, 55.0) @ view
 
         self.shadow_tex = ctx.depth_texture((SHADOW_SIZE, SHADOW_SIZE))
         self.shadow_tex.compare_func = "<="

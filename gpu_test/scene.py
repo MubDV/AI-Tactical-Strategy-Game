@@ -10,6 +10,7 @@ from tactical_game.config import GameConfig
 from tactical_game.ui import island as I
 from tactical_game.ui import models as GM
 
+from . import floating as FL
 from . import meshes as M
 
 CFG = GameConfig()
@@ -332,21 +333,89 @@ class Scene:
                 self.darken(x, y, 0.40, 0.5)
                 self.blocked.append((x, y, 0.22))
 
+    def _block(self, rnd, x, y, z, size, shade, detail=4, shadow=True):
+        """A boulder set into the underside, coloured like the layer it sits in (`shade` is that layer's depth)."""
+        v, stretch = rnd.randrange(4), rnd.choice((1.0, 1.3))
+        name = f"rock{v}u{int(stretch * 10)}d{detail}{'' if shadow else 'n'}"
+        if name not in self.meshes:
+            lean = (0.16, -0.18, 0.08, -0.10)[v]
+            self.meshes[name] = M.boulder(v, detail, False).move(t=(0, 0, -0.47)).move(s=(1.0, 1.0, stretch), rx=math.pi + lean)
+        k = rnd.uniform(0.90, 1.10)
+        tint = FL.layer_colour(shade) / M.rgb(146, 134, 128) * k
+        self.add(name, self.meshes[name], x, y, z, size, rnd.uniform(0, math.tau), tuple(float(c) for c in tint), shadow)
+
+    def _rock_wall(self, rnd, rim, at=(0.0, 0.0, 0.0), depth=1.0, block=1.55, detail=4, shadow=True):
+        """Rows of boulders packed round the core, so the sides are rock all the way down."""
+        x0, y0, z0 = at
+        z, row = -0.62, 0
+        while z > -8.0:
+            f = float(FL.width_at(z))
+            mean = sum(rim(k * math.tau / 24) for k in range(24)) / 24 * f
+            count = max(3, int(round(math.tau * mean / (block * 0.80))))
+            for k in range(count):
+                t = (k + 0.5 * (row % 2) + rnd.uniform(-0.22, 0.22)) * math.tau / count
+                size = block / 1.75 * rnd.uniform(0.82, 1.16)
+                zz = z + rnd.uniform(-0.24, 0.24)
+                r = max(0.0, rim(t) * f - size * (0.88 if row == 0 else 0.62))      # the top row stays under the grass lip
+                low = min(zz * depth, -0.8 * size)                                   # never up through the grass
+                self._block(rnd, x0 + r * math.cos(t), y0 + r * math.sin(t), z0 + low, size, zz,
+                            detail if zz > -3.4 else 3, shadow)                      # the deep ones are lost in haze anyway
+            z, row = z - block * 0.66 / depth, row + 1                               # rows as far apart as they are drawn
+
     def _island(self):
-        mesh = I.Island().mesh
-        top_faces = 4 * I.N_SEG * 2                                           # the game's flat lawn: replaced by ours
-        import copy
-        sides = copy.copy(mesh)
-        sides.F, sides.C, sides.N = mesh.F[top_faces:], mesh.C[top_faces:], mesh.N[top_faces:]
-        side_geo = M.from_game(sides)
-        green = side_geo.C[:, 1] > side_geo.C[:, 0] * 1.15
-        side_geo.C[green] *= (0.82, 0.80, 0.80)
-        self.add("island", side_geo, 0, 0, 0)
+        rnd = random.Random(41)
+        self.add("island_cliff", FL.cliff(I.rim_radius), 0, 0, 0)
+        self.add("island_lip", FL.lip(lambda t: I.TOP_EDGE * I.rim_radius(t)), 0, 0, 0)
+        self._rock_wall(rnd, I.rim_radius)
+
+        def on_side(t, z, sink):
+            r = I.rim_radius(t) * float(FL.width_at(z)) - sink
+            return r * math.cos(t), r * math.sin(t)
+
+        def point(x, y, z, size, k):
+            name = f"rock{k % 4}p{k % 3}"
+            if name not in self.meshes:
+                self.meshes[name] = FL.spike(k % 4, (1.6, 2.0, 2.4)[k % 3])
+            tint = FL.layer_colour(z - 0.8) / M.rgb(146, 134, 128)
+            self.add(name, self.meshes[name], x, y, z, size, rnd.uniform(0, math.tau), tuple(float(c) for c in tint))
+
+        for k in range(11):                                   # long points hanging under the belly
+            t, z = k * 2.39996 + 0.7, -4.0 - 3.6 * (k / 11)
+            size = rnd.uniform(0.75, 1.15)
+            x, y = on_side(t, z, size * 0.55)
+            point(x, y, z, size * 1.15, k)
+        point(0.0, 0.0, -8.0, 1.3, 11)
+        for k in range(16):
+            t, z = k * 2.39996 + 1.9, rnd.uniform(-2.6, -0.7)
+            x, y = on_side(t, z, -0.22)
+            out = np.array([math.cos(t), math.sin(t), 0.0])
+            self.add(f"island_root{k}", FL.root((x, y, z), out, rnd.uniform(1.5, 3.6), rnd.uniform(0.10, 0.19), k), 0, 0, 0)
+        crystal = FL.crystal(1.0, 0.19)
+        for k in range(11):
+            t, z = k * 2.39996 + 0.2, rnd.uniform(-6.3, -3.4)
+            for m in range(rnd.randint(3, 4)):
+                tt, zz = t + rnd.uniform(-0.07, 0.07), z + rnd.uniform(-0.3, 0.3)
+                x, y = on_side(tt, zz, -0.10)
+                lean = math.radians(rnd.uniform(105, 155))    # outwards and down
+                geo = crystal.move(ry=lean, rz=tt + rnd.uniform(-0.4, 0.4))
+                self.add(f"island_crystal{k}_{m}", geo, x, y, zz, rnd.uniform(0.60, 1.20), 0.0, (1.3, 1.3, 1.3))
+
         for k, (ang, dist, z, rad) in enumerate(((-0.55, 14.5, -2.2, 2.0), (0.42, 16.0, -1.0, 2.4), (-1.25, 12.0, -3.4, 1.3),
                                                   (1.30, 12.5, -2.8, 1.5), (0.05, 24.0, -3.0, 3.0))):
             d = math.cos(ang) * FORWARD + math.sin(ang) * RIGHT
             x, y = d[0] * dist, d[1] * dist
-            self.add(f"islet{k}", M.from_game(I.make_islet(k + 3, rad)), x, y, z, tint=(0.78, 0.76, 0.74), shadow=False)
+
+            def rim(t, rad=rad, k=k):
+                return rad * (1.0 + 0.09 * math.sin(3 * t + k) + 0.05 * math.sin(5 * t + 2.0 * k))
+
+            deep = 0.105 * rad + 0.02
+            geo = M.merge([FL.lawn_disc(rim), FL.lip(rim, seed=k + 3, scale=0.75, around=240),
+                           FL.cliff(rim, depth=deep, around=96, down=40, inset=0.12)])
+            self.add(f"islet{k}", geo, x, y, z, shadow=False)
+            self._rock_wall(rnd, rim, (x, y, z), deep, 0.30 * rad + 0.15, detail=3, shadow=False)
+            point(x, y, z - 6.3 * deep, 0.34 * rad, k)
+            self.add(f"pine{k % 3}", M.pine(k % 3), x - rad * 0.22, y + rad * 0.10, z, 0.55 * rad, rnd.uniform(0, 6.28))
+            self.add(f"tree{k % 3}", M.round_tree(k % 3), x + rad * 0.34, y - rad * 0.18, z, 0.34 * rad, rnd.uniform(0, 6.28))
 
     # ------------------------------------------------------------ ground, grass and flowers
     def terrain(self):
