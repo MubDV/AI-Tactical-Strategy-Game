@@ -13,7 +13,7 @@ from . import shaders as SH
 from .renderer import Renderer, View
 from .scene import Scene
 
-HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
+HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   M meadow/island   U show units   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
 
 
 class Overlay:
@@ -66,7 +66,9 @@ def main():
     ctx = moderngl.create_context(require=330)
     gpu = ctx.info["GL_RENDERER"]
     print("Graphics card in use:", gpu)
-    renderer, view, overlay = Renderer(ctx, Scene(), args.quality), View(), Overlay(ctx)
+    renderer, view, overlay = Renderer(ctx, Scene("meadow"), args.quality), View("meadow"), Overlay(ctx)
+    renderer.show_units = False                          # opens like the reference picture; U brings the units in
+    built = {"meadow": (renderer, view)}
 
     show, spin, running = True, False, True
     start = last = mark = time.perf_counter()
@@ -86,6 +88,17 @@ def main():
                 if e.key in (pygame.K_1, pygame.K_2, pygame.K_3):
                     renderer.set_quality({pygame.K_1: "low", pygame.K_2: "medium", pygame.K_3: "high"}[e.key])
                     stale = True
+                elif e.key == pygame.K_m:                        # the other setting, built the first time it is asked for
+                    mode = "island" if view.mode == "meadow" else "meadow"
+                    if mode not in built:
+                        built[mode] = (Renderer(ctx, Scene(mode), renderer.quality), View(mode))
+                    quality, units, (renderer, view) = renderer.quality, renderer.show_units, built[mode]
+                    renderer.show_units = units
+                    renderer.set_quality(quality)
+                    stale = True
+                elif e.key == pygame.K_u:
+                    renderer.show_units = not renderer.show_units
+                    renderer.shadows_dirty = True
                 elif e.key == pygame.K_h:
                     show = not show
                 elif e.key == pygame.K_SPACE:

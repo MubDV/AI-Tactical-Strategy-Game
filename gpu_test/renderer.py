@@ -11,7 +11,7 @@ from . import scene as S
 from . import shaders as SH
 
 SHADOW_SIZE = 4096
-TAPS = {"low": 4, "medium": 9, "high": 16}
+TAPS = {"low": 6, "medium": 14, "high": 26}
 SAMPLES = {"low": 1, "medium": 4, "high": 4}
 
 
@@ -50,13 +50,17 @@ def mat(m):
 class View:
     """The orbit camera."""
 
-    def __init__(self):
+    def __init__(self, mode="meadow"):
+        self.mode = mode
         self.reset()
 
     def reset(self):
-        self.yaw, self.pitch, self.dist = S.HEADING, math.radians(31.0), 17.0
-        self.target = np.array([0.0, 0.0, 0.0]) + np.r_[S.FORWARD * 0.35, 0.0]
-        self.fov = math.radians(33.0)
+        if self.mode == "meadow":                                   # the reference picture's own camera
+            self.yaw, self.pitch, self.dist, self.fov = S.REF["yaw"], S.REF["pitch"], S.REF["dist"], S.REF["fov"]
+            self.target = np.array(S.REF["target"], float)
+        else:
+            self.yaw, self.pitch, self.dist, self.fov = S.HEADING, math.radians(31.0), 17.0, math.radians(33.0)
+            self.target = np.r_[S.FORWARD * 0.35, 0.0]
 
     def eye(self):
         fwd = np.array([-math.sin(self.yaw), math.cos(self.yaw)])
@@ -96,7 +100,7 @@ class Renderer:
         el = math.radians(31.0)
         self.sun = np.array([d[0] * math.cos(el), d[1] * math.cos(el), math.sin(el)])
         view = look_at(self.sun * 30.0, np.zeros(3))
-        self.light = ortho(10.5, 8.0, 10.0, 50.0) @ view
+        self.light = ortho(*((15.0, 11.0) if scene.mode == "meadow" else (10.5, 8.0)), 8.0, 55.0) @ view
 
         self.shadow_tex = ctx.depth_texture((SHADOW_SIZE, SHADOW_SIZE))
         self.shadow_tex.compare_func = "<="
@@ -110,11 +114,12 @@ class Renderer:
 
         V, F = scene.terrain()
         self.terrain_faces = len(F)
-        self.terrain = ctx.vertex_array(self.p_terrain, [(ctx.buffer(V.tobytes()), "3f", "in_pos")],
+        self.terrain = ctx.vertex_array(self.p_terrain, [(ctx.buffer(V.tobytes()), "3f 3f", "in_pos", "in_nrm")],
                                         index_buffer=ctx.buffer(F.tobytes()), index_element_size=4)
         self.models = [self._model(n, scene.meshes[n], np.array(items, "f4"), n not in scene.no_shadow)
                        for n, items in scene.items.items()]
         self.quality = None
+        self.show_units = True
         self.plants = []
         self.set_quality(quality)
         self.size = None
@@ -132,9 +137,9 @@ class Renderer:
             self.p_shadow, [(vbo, "3f 24x 1f", "in_pos", "in_sway"), (ins, "3f 1f 1f 12x/i", "i_pos", "i_scale", "i_yaw")],
             index_buffer=ibo, index_element_size=4) if casts else None
         if name.startswith(("pine", "tree", "bush", "tuft", "flower")):
-            kind, wrap, grain = 1, 0.45, 0.0
+            kind, wrap, grain = 1, 0.55, 0.0
         elif name.startswith(("rock", "stone", "cabin", "pole", "island", "islet")):
-            kind, wrap, grain = 2, 0.08, 0.26
+            kind, wrap, grain = 2, 0.22, 0.05
         else:
             kind, wrap, grain = 0, 0.15, 0.0
         return dict(name=name, vao=main, shadow=shadow, count=len(inst), tris=len(faces) * len(inst), kind=kind, wrap=wrap,
@@ -173,9 +178,11 @@ class Renderer:
         self.small = small
         self.bloom_tex = [ctx.texture(small, 4, dtype="f2") for _ in range(2)]
         self.bloom = [ctx.framebuffer([t]) for t in self.bloom_tex]
-        for t in [self.hdr_tex] + self.bloom_tex:
+        self.soft_tex = [ctx.texture(small, 4, dtype="f2") for _ in range(2)]
+        self.soft = [ctx.framebuffer([t]) for t in self.soft_tex]
+        for t in [self.hdr_tex] + self.bloom_tex + self.soft_tex:
             t.repeat_x = t.repeat_y = False
-        self._targets = [self.msaa, col, dep, self.hdr, self.hdr_tex, *self.bloom, *self.bloom_tex]
+        self._targets = [self.msaa, col, dep, self.hdr, self.hdr_tex, *self.bloom, *self.bloom_tex, *self.soft, *self.soft_tex]
         self.size = size
 
     @staticmethod
@@ -201,7 +208,7 @@ class Renderer:
             self._set(self.p_shadow, "u_light", mat(self.light))
             self._set(self.p_shadow, "u_time", 0.0)
             for m in self.models:
-                if m["shadow"] is not None:
+                if m["shadow"] is not None and (self.show_units or not m["name"].startswith("unit_")):
                     m["shadow"].render(instances=m["count"])
             self.shadows_dirty = False
 
@@ -212,6 +219,7 @@ class Renderer:
         self._set(self.p_sky, "u_eye", tuple(eye))
         self._set(self.p_sky, "u_sun_dir", tuple(self.sun))
         self._set(self.p_sky, "u_time", now)
+        self._set(self.p_sky, "u_meadow", 1.0 if self.scene.mode == "meadow" else 0.0)
         self.quads[self.p_sky].render(vertices=3)
         ctx.enable(moderngl.DEPTH_TEST)
 
@@ -228,6 +236,8 @@ class Renderer:
             self._set(p, "u_shadow_taps", TAPS[self.quality])
         self.terrain.render()
         for m in self.models + self.plants:
+            if not self.show_units and m["name"].startswith("unit_"):
+                continue
             self._set(self.p_mesh, "u_kind", m["kind"])
             self._set(self.p_mesh, "u_wrap", m["wrap"])
             self._set(self.p_mesh, "u_grain", m["grain"])
@@ -248,9 +258,20 @@ class Renderer:
                 self._set(self.p_blur, "u_tex", 0)
                 self._set(self.p_blur, "u_step", step)
                 self.quads[self.p_blur].render(vertices=3)
+        self.soft[0].use()                                                    # the whole picture, softened
+        self.hdr_tex.use(0)
+        self._set(self.p_blur, "u_tex", 0)
+        self._set(self.p_blur, "u_step", (1.0 / self.small[0], 0.0))
+        self.quads[self.p_blur].render(vertices=3)
+        self.soft[1].use()
+        self.soft_tex[0].use(0)
+        self._set(self.p_blur, "u_step", (0.0, 1.0 / self.small[1]))
+        self.quads[self.p_blur].render(vertices=3)
         target.use()
         self.hdr_tex.use(0)
         self.bloom_tex[0].use(1)
+        self.soft_tex[1].use(2)
+        self._set(self.p_final, "u_soft", 2)
         self._set(self.p_final, "u_tex", 0)
         self._set(self.p_final, "u_bloom", 1)
         self.quads[self.p_final].render(vertices=3)

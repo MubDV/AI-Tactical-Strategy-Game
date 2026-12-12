@@ -138,96 +138,109 @@ def rounded_box(sx, sy, sz, r, col, t=(0, 0, 0), jitter=0.0, seed=0, **kw):
 # ------------------------------------------------------------------ trees and plants
 @lru_cache(maxsize=None)
 def pine(variant=0):
+    """Smooth matte cone tiers, each hem cut into broad flaps with narrow V notches."""
     rnd = random.Random(100 + variant)
-    parts = [cylinder(0, 0, 0, 0.095, 0.065, 0.40, rgb(122, 80, 46), 10)]
-    tiers = 4
-    deep, mid, light = rgb(34, 72, 36), rgb(52, 96, 42), rgb(92, 136, 50)
-    seg, lobes = 54, 9
-    for i in range(tiers):
-        k = i / (tiers - 1)
-        R = 0.37 - 0.19 * k + rnd.uniform(-0.012, 0.012)
-        zb = 0.24 + 0.205 * i
-        h = 0.34 - 0.04 * i
-        prof = [(0.03, 1.12, 0.0, deep), (0.30, 0.80, 0.15, deep), (0.58, 0.50, 0.45, mid), (0.84, 0.23, 0.8, mid),
-                (1.00, 0.04, 1.0, light), (0.97, -0.06, 1.0, light), (0.78, -0.02, 0.7, deep), (0.45, 0.09, 0.3, deep * 0.7),
-                (0.12, 0.16, 0.0, deep * 0.6)]
-        phase = rnd.uniform(0, math.tau)
-        th = np.arange(seg) * math.tau / seg + phase
-        lobe = np.abs(np.sin((th - phase) * lobes / 2.0)) ** 0.55
+    parts = [tube([(0, 0, 0), (0, 0, 0.05), (0, 0, 0.45)], [0.125, 0.085, 0.060], rgb(104, 62, 40), 12)]
+    lobes, per = 9, 12
+    seg = lobes * per
+    deep, mid, light = rgb(32, 63, 39), rgb(46, 81, 42), rgb(72, 106, 48)
+    u = (np.arange(seg) % per) / per                                        # position across one flap
+    notch = np.clip(1.0 - np.minimum(u, 1.0 - u) / 0.17, 0, 1)
+    belly = np.sin(u * math.pi)
+    for i, (zb, R, h) in enumerate(((0.25, 0.405, 0.31), (0.455, 0.335, 0.29), (0.65, 0.265, 0.27), (0.835, 0.190, 0.30))):
+        R *= rnd.uniform(0.96, 1.04)
+        th = np.arange(seg) * math.tau / seg + rnd.uniform(0, math.tau)
+        # radius, height, how much the notch cuts in, how much it lifts, colour
+        prof = [(0.015, 1.00, 0.0, 0.0, mid), (0.16, 0.90, 0.0, 0.0, mid), (0.46, 0.57, 0.04, 0.05, mid), (0.75, 0.27, 0.11, 0.30, mid),
+                (0.985, 0.035, 0.24, 1.0, light), (0.985, 0.035, 0.24, 1.0, light), (0.95, -0.085, 0.24, 1.0, mid),
+                (0.95, -0.085, 0.24, 1.0, deep), (0.55, 0.0, 0.08, 0.25, deep * 0.72), (0.12, 0.12, 0.0, 0.0, deep * 0.6)]
         V, C = [], []
-        for rf, zf, w, col in prof:
-            rr = R * rf * (1.0 + w * 0.22 * (lobe - 0.62))
-            zz = zb + h * zf - w * 0.035 * lobe
+        for k, (rf, zf, cut, lift, col) in enumerate(prof):
+            rr = R * rf * (1.0 - cut * notch) * (1.0 + 0.035 * belly * (rf > 0.7))
+            zz = zb + h * zf + lift * (0.105 * notch - 0.022 * belly)
             V.append(np.c_[rr * np.cos(th), rr * np.sin(th), zz])
-            C.append(col * (0.86 + 0.24 * lobe * w + 0.14 * (1 - w))[:, None])
-        parts.append(Geo(np.vstack(V), None, np.vstack(C) * (1.0 + 0.05 * k), grid_faces(len(prof), seg)[:, ::-1]))
-    parts.append(Geo(*cone_tip(0, 0, 0.24 + 0.205 * 3 + 0.255, 0.055, 0.17)))
+            C.append(np.tile(col, (seg, 1)) * (1.0 + 0.03 * i - 0.14 * notch[:, None] * min(1.0, lift)))
+        parts.append(Geo(np.vstack(V), None, np.vstack(C), grid_faces(len(prof), seg)))
     g = merge(parts)
-    g.S = np.clip(g.V[:, 2] - 0.3, 0, None) * 0.016
+    g.S = np.clip(g.V[:, 2] - 0.3, 0, None) * 0.012
     return g
 
 
-def cone_tip(x, y, z, r, h, n=12):
+def tube(points, radii, col, n=10):
+    pts = np.asarray(points, float)
     th = np.arange(n) * math.tau / n
-    V = np.vstack([np.c_[x + r * np.cos(th), y + r * np.sin(th), np.full(n, z)], [(x, y, z + h)]])
-    F = [(j, (j + 1) % n, n) for j in range(n)]
-    return V, None, rgb(80, 122, 46), F
+    rings = []
+    for i, (p, r) in enumerate(zip(pts, radii)):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+        d = d / np.linalg.norm(d)
+        a = np.cross(d, (0.0, 1.0, 0.0) if abs(d[1]) < 0.9 else (1.0, 0.0, 0.0))
+        a /= np.linalg.norm(a)
+        b = np.cross(d, a)
+        rings.append(p + r * (np.cos(th)[:, None] * a + np.sin(th)[:, None] * b))
+    ridge = 0.90 + 0.10 * np.cos(th * 4)
+    return Geo(np.vstack(rings), None, np.asarray(col) * np.tile(ridge, len(pts))[:, None], grid_faces(len(pts), n))
 
 
-def leaf_blob(centre, radius, count, size, deep, light, seed):
-    """A clump of foliage: a dark core covered in small leaves that all share the clump's soft lighting."""
-    rnd = np.random.default_rng(seed)
-    V0, F0 = icosphere(2)
-    core = Geo(V0 * radius * 0.82 + centre, V0, deep * 0.85, F0)
+def fib(count):
     i = np.arange(count) + 0.5
-    zz = 1 - 2 * i / count
+    z = 1 - 2 * i / count
     ph = i * math.pi * (3 - 5 ** 0.5)
-    n = np.c_[np.sqrt(1 - zz * zz) * np.cos(ph), np.sqrt(1 - zz * zz) * np.sin(ph), zz]
-    n = n + rnd.normal(0, 0.14, n.shape)
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    a = np.cross(n, [0.31, 0.77, 0.55])
-    a /= np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-9)
-    b = np.cross(n, a)
-    ang = rnd.uniform(0, math.tau, count)[:, None]
-    u, v = a * np.cos(ang) + b * np.sin(ang), -a * np.sin(ang) + b * np.cos(ang)
-    p = centre + n * radius * rnd.uniform(0.90, 1.08, count)[:, None]
-    s = size * rnd.uniform(0.75, 1.3, count)[:, None]
-    q = np.stack([p + u * s, p + v * s * 0.62 + n * s * 0.25, p - u * s, p - v * s * 0.62 + n * s * 0.25], 1).reshape(-1, 3)
-    k = np.clip(0.5 + 0.6 * n[:, 2] + rnd.uniform(-0.22, 0.22, count), 0, 1)[:, None]
-    col = np.repeat(deep + (light - deep) * k, 4, axis=0)
-    base = np.arange(count)[:, None] * 4
-    F = np.vstack([base + [0, 1, 2], base + [0, 2, 3]])
-    return merge([core, Geo(q, np.repeat(n, 4, axis=0), col, F)])
+    return np.c_[np.sqrt(1 - z * z) * np.cos(ph), np.sqrt(1 - z * z) * np.sin(ph), z]
+
+
+def puff(centre, radius, count, relief, deep, light, seed, sub=4):
+    """A soft ball of foliage: one smooth surface raised into small overlapping leaf scales."""
+    rnd = np.random.default_rng(seed)
+    V, F = icosphere(sub)
+    P = fib(count) + rnd.normal(0, 0.35 / math.sqrt(count), (count, 3))
+    P /= np.linalg.norm(P, axis=1, keepdims=True)
+    size = math.sqrt(4.0 / count) * 1.35
+    d = V[:, None, :] - P[None, :, :]
+    down = np.clip(-d[..., 2], 0, None)                                     # leaves hang: the cell reaches further down
+    dist = np.sqrt((d * d).sum(axis=2)) - down * 0.45
+    k = dist.argmin(axis=1)
+    t = np.clip(dist[np.arange(len(V)), k] / size, 0, 1)
+    hang = np.clip((P[k, 2] - V[:, 2]) / size + 0.35, 0, 1)                 # 0 at the top of a leaf, 1 at its lower edge
+    bump = (1.0 - t ** 2.2) * (0.35 + 0.65 * hang)
+    R = radius * (1.0 - relief + relief * 2.0 * bump)
+    Vr = V * R[:, None]
+    N = smooth_normals(Vr, F) * 0.55 + V * 0.45                             # mostly the ball's own soft light
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    high = np.clip(0.5 + 0.62 * V[:, 2], 0, 1)[:, None]
+    C = (deep + (light - deep) * high) * (0.88 + 0.20 * bump)[:, None] * rnd.uniform(0.95, 1.05, count)[k][:, None]
+    return Geo(Vr + centre, N, C, F)
 
 
 @lru_cache(maxsize=None)
 def round_tree(variant=0):
     rnd = random.Random(200 + variant)
-    deep, light = rgb(52, 92, 36), rgb(126, 164, 54)
-    parts = [cylinder(0, 0, 0, 0.11, 0.07, 0.52, rgb(116, 76, 44), 10)]
-    blobs = [((0, 0, 0.86), 0.34)]
-    for i in range(5):
-        a = i * math.tau / 5 + rnd.uniform(-0.3, 0.3)
-        blobs.append(((0.25 * math.cos(a), 0.25 * math.sin(a), 0.70 + rnd.uniform(-0.06, 0.12)), rnd.uniform(0.20, 0.25)))
-    blobs.append(((0.02, 0.03, 1.13), 0.22))
+    deep, light = rgb(50, 94, 34), rgb(130, 168, 56)
+    bark = rgb(112, 68, 40)
+    lean = rnd.uniform(-0.04, 0.04)
+    parts = [tube([(0, 0, 0), (0, 0, 0.07), (lean, 0, 0.30), (0, 0, 0.60)], [0.175, 0.105, 0.085, 0.060], bark, 12)]
+    blobs = [((0.00, 0.00, 0.98), 0.36), ((-0.30, 0.05, 0.76), 0.25), ((0.31, -0.06, 0.74), 0.26), ((0.04, 0.27, 0.72), 0.22),
+             ((-0.03, -0.26, 0.70), 0.21)]
     for j, (c, r) in enumerate(blobs):
-        parts.append(leaf_blob(np.array(c), r, int(1500 * r * r) + 30, 0.046, deep, light, variant * 31 + j))
+        c = np.array(c) + (rnd.uniform(-0.03, 0.03), rnd.uniform(-0.03, 0.03), rnd.uniform(-0.03, 0.04))
+        parts.append(puff(c, r, int(1300 * r * r) + 20, 0.052, deep, light, variant * 31 + j, 4))
+        if j:
+            parts.append(tube([(0, 0, 0.36), (c[0] * 0.55, c[1] * 0.55, 0.55), (c[0], c[1], c[2])], [0.06, 0.042, 0.025], bark, 8))
     g = merge(parts)
-    g.S = np.clip(g.V[:, 2] - 0.4, 0, None) * 0.012
+    g.S = np.clip(g.V[:, 2] - 0.45, 0, None) * 0.010
     return g
 
 
 @lru_cache(maxsize=None)
 def bush(variant=0):
     rnd = random.Random(300 + variant)
-    deep, light = rgb(52, 94, 38), rgb(122, 160, 52)
-    parts = [leaf_blob(np.array((0, 0, 0.11)), 0.15, 80, 0.036, deep, light, variant)]
+    deep, light = rgb(48, 90, 36), rgb(118, 158, 52)
+    parts = [puff(np.array((0, 0, 0.12)), 0.17, 46, 0.13, deep, light, variant)]
     for i in range(3):
         a = i * 2.1 + rnd.uniform(0, 1)
-        parts.append(leaf_blob(np.array((0.13 * math.cos(a), 0.13 * math.sin(a), 0.06)), 0.10, 40, 0.032, deep, light,
-                               variant * 7 + i + 1))
+        parts.append(puff(np.array((0.13 * math.cos(a), 0.13 * math.sin(a), 0.055)), 0.105, 26, 0.13, deep, light,
+                          variant * 7 + i + 1, 3))
     g = merge(parts)
-    g.S = np.clip(g.V[:, 2], 0, None) * 0.01
+    g.S = np.clip(g.V[:, 2], 0, None) * 0.008
     return g
 
 
@@ -239,14 +252,14 @@ def tuft(variant=0):
     for b in range(6):
         a = rnd.uniform(0, math.tau)
         bx, by = rnd.uniform(-0.42, 0.42), rnd.uniform(-0.42, 0.42)
-        lean, h, w = rnd.uniform(0.15, 0.6), rnd.uniform(0.65, 1.0), rnd.uniform(0.09, 0.14)
+        lean, h, w = rnd.uniform(0.15, 0.45), rnd.uniform(0.75, 1.0), rnd.uniform(0.13, 0.19)
         dx, dy, base = math.cos(a), math.sin(a), len(V)
         for k, (t, wk) in enumerate(((0.0, 1.0), (0.55, 0.7), (1.0, 0.0))):
             c = (bx + dx * lean * t * t, by + dy * lean * t * t, h * (t - 0.18 * t * t * lean))
             for side in ((-1, 1) if wk else (0,)):
                 V.append((c[0] - dy * w * wk * side, c[1] + dx * w * wk * side, c[2]))
                 N.append((dx * 0.25, dy * 0.25, 1.0))
-                C.append((0.86 + 0.34 * t,) * 3)
+                C.append((0.88 + 0.30 * t,) * 3)
                 S.append(t * t)
         F += [(base, base + 1, base + 3), (base, base + 3, base + 2), (base + 2, base + 3, base + 4)]
     N = np.array(N)
@@ -255,7 +268,7 @@ def tuft(variant=0):
 
 @lru_cache(maxsize=None)
 def flower(colour):
-    col = np.array(colour, float) / 255.0
+    col = np.array(colour, float) / 255.0 * 0.86
     parts = [cylinder(0, 0, 0, 0.006, 0.005, 0.085, rgb(92, 134, 48), 5)]
     for i in range(5):
         a = i * math.tau / 5
@@ -273,32 +286,32 @@ def flower(colour):
 # ------------------------------------------------------------------ rocks
 @lru_cache(maxsize=None)
 def boulder(variant=0, sub=4, grass_cap=False):
-    """A chiselled rock: a sphere cut by random flat planes, with soft edges."""
+    """A chunky rock made of flat faces with soft bevelled edges."""
     rnd = np.random.default_rng(500 + variant)
     V, F = icosphere(sub)
-    V = V.copy()
-    cuts = rnd.normal(size=(17, 3))
-    cuts /= np.linalg.norm(cuts, axis=1, keepdims=True)
-    cuts[0] = (0.04, -0.03, 1.0)
-    for n, d in zip(cuts, rnd.uniform(0.70, 0.90, len(cuts))):
-        n = n / np.linalg.norm(n)
-        over = np.clip(V @ n - d, 0, None)
-        V -= over[:, None] * n
-    V[:, 2] = np.where(V[:, 2] < -0.45, -0.45 + (V[:, 2] + 0.45) * 0.1, V[:, 2])
-    V += (np.sin(V @ (7.1, 3.3, 5.7)) * np.sin(V @ (-4.2, 8.9, 2.1)))[:, None] * V * 0.010
-    N = smooth_normals(V, F)
-    base = rgb(172, 163, 152)
-    tone = 0.95 + 0.07 * np.sin(V @ (9.0, 5.0, 3.0)) * np.sin(V @ (-3.0, 11.0, 7.0))
-    low = np.clip((V[:, 2] + 0.45) / 0.5, 0, 1)
-    C = base[None, :] * (tone * (0.74 + 0.26 * low))[:, None]
+    n = fib(30) + rnd.normal(0, 0.17, (30, 3))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.vstack([n, (0.05, -0.03, 1.0), (0.0, 0.0, -1.0)])
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    d = np.r_[rnd.uniform(0.80, 1.00, len(n) - 2), 0.86, 0.48]
+    reach = np.minimum(d[None, :] / np.maximum(V @ n.T, 1e-6), 3.0)         # how far each direction goes before each face
+    soft = 0.022 if sub >= 4 else 0.06                                      # width of the bevel between faces
+    near = reach.min(axis=1, keepdims=True)
+    w = np.exp(-(reach - near) / soft)
+    V = V * (near[:, 0] - soft * np.log(w.sum(axis=1)) * 0.5)[:, None]
+    N = w @ n
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    base = rgb(146, 134, 128)
+    low = np.clip((V[:, 2] + 0.48) / 0.55, 0, 1)
+    tone = (w @ rnd.uniform(0.91, 1.09, len(n))) / w.sum(axis=1)
+    C = base[None, :] * (tone * (0.80 + 0.20 * low))[:, None]
     if grass_cap:
-        cap = np.clip((N[:, 2] - 0.80 + 0.06 * np.sin(V[:, 0] * 11) * np.cos(V[:, 1] * 13)) * 14, 0, 1)[:, None]
-        C = C * (1 - cap) + rgb(128, 164, 56) * cap
+        cap = np.clip((N[:, 2] - 0.78 + 0.05 * np.sin(V[:, 0] * 11) * np.cos(V[:, 1] * 13)) * 12, 0, 1)[:, None]
+        C = C * (1 - cap) + rgb(124, 140, 48) * cap
     else:
-        moss = (np.clip(1 - (V[:, 2] + 0.45) / 0.28, 0, 1) * 0.5)[:, None]
-        C = C * (1 - moss) + rgb(104, 128, 58) * moss
-    V = V + (0, 0, 0.45)
-    return Geo(V, N, C, F)
+        moss = (np.clip(1 - (V[:, 2] + 0.48) / 0.22, 0, 1) * 0.45)[:, None]
+        C = C * (1 - moss) + rgb(96, 112, 46) * moss
+    return Geo(V + (0, 0, 0.47), N, C, F)
 
 
 # ------------------------------------------------------------------ the cabin
@@ -321,7 +334,7 @@ def cabin():
                 pos = [(c, -D / 2, z), (W / 2, c, z), (c, D / 2, z), (-W / 2, c, z)][side]
                 size = (w * 0.96, 0.10, 0.064) if side % 2 == 0 else (0.10, w * 0.96, 0.064)
                 k = rnd.uniform(0.84, 1.10)
-                parts.append(rounded_box(*size, 0.022, rgb(150, 143, 134) * k, pos))
+                parts.append(rounded_box(*size, 0.022, rgb(138, 136, 136) * k, pos))
                 x += w
     zc = base_h + Hw / 2
     parts.append(rounded_box(W - 0.04, D - 0.04, Hw, 0.012, cream, (0, 0, zc)))
@@ -352,11 +365,11 @@ def cabin():
             k = rnd.uniform(0.86, 1.12)
             ln = L * rnd.uniform(0.97, 1.04)
             mid = (sx * (ln / 2) * math.cos(slope), y, top + rise + 0.045 - (ln / 2) * math.sin(slope) + rnd.uniform(-0.004, 0.006))
-            parts.append(rounded_box(ln, depth / n_boards * 0.93, 0.045, 0.014, rgb(166, 106, 58) * k).move(mid, ry=sx * slope))
+            parts.append(rounded_box(ln, depth / n_boards * 0.93, 0.045, 0.014, rgb(128, 86, 60) * (0.35 + 0.65 * k)).move(mid, ry=sx * slope))
         for y in (-(D + 0.20) / 2 - 0.005, (D + 0.20) / 2 + 0.005):              # barge boards
             mid = (sx * (L / 2) * math.cos(slope), y, top + rise + 0.045 - (L / 2) * math.sin(slope))
             parts.append(rounded_box(L + 0.03, 0.04, 0.066, 0.012, timber).move(mid, ry=sx * slope))
-    parts.append(rounded_box(0.075, D + 0.26, 0.06, 0.02, rgb(128, 80, 44), (0, 0, top + rise + 0.07)))
+    parts.append(rounded_box(0.085, D + 0.28, 0.07, 0.025, rgb(150, 96, 56), (0, 0, top + rise + 0.07)))
     fy = -D / 2 + 0.008                                                         # door and windows on the front
     parts.append(rounded_box(0.22, 0.035, 0.31, 0.01, timber, (0.08, fy, base_h + 0.15)))
     for i in range(3):
