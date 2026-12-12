@@ -10,12 +10,12 @@ import numpy as np
 import pygame
 import pytest
 
-from tactical_game.ui import island as isl
-from tactical_game.ui import models as M
+from tactical_game.ui.cpu_render import island as isl
+from tactical_game.ui.cpu_render import models as M
 from tactical_game.ui.camera import Camera, default_camera
-from tactical_game.ui.scene3d import Batch, place
-from tactical_game.ui.sky import CloudField, render_sky
-from tactical_game.ui.world import World
+from tactical_game.ui.cpu_render.scene3d import Batch, place
+from tactical_game.ui.cpu_render.sky import CloudField, render_sky
+from tactical_game.ui.cpu_render.world import World
 
 
 @pytest.fixture(scope="module")

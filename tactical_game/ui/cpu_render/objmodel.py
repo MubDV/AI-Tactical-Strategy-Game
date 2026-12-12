@@ -7,7 +7,7 @@ x = y = 0. See assets/models/README.md for the naming rules and the triangle bud
 
 `load_obj` reads one file into the renderer's `Mesh`. `find_model` looks a model up by name in assets/models and returns
 None when there is no file, so every model keeps its code-built version as the fallback. `python -m
-tactical_game.ui.objmodel export DIR` writes the current code-built models out as OBJ files, handy as a starting point.
+tactical_game.ui.cpu_render.objmodel export DIR` writes the current code-built models out as OBJ files, handy as a starting point.
 """
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import constants as K
-from .gfx import hash01
+from .. import constants as K
+from ..gfx import hash01
 
-MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "models")
+MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models")
 
 # Material name -> colour. `team*` names take the owner's colours (see team_colour).
 MATERIALS: Dict[str, Tuple[int, int, int]] = {
@@ -196,7 +196,7 @@ def write_obj(mesh, path: str, name: str = "model"):
         for c in uniq:
             m.write(f"newmtl c_{c[0]:02x}{c[1]:02x}{c[2]:02x}\nKd {c[0] / 255:.4f} {c[1] / 255:.4f} {c[2] / 255:.4f}\n\n")
     with open(path, "w", encoding="utf-8") as o:
-        o.write(f"# {name}: written by tactical_game.ui.objmodel (+Z up, +X forward, 1 unit = 1 tile)\n")
+        o.write(f"# {name}: written by tactical_game.ui.cpu_render.objmodel (+Z up, +X forward, 1 unit = 1 tile)\n")
         o.write(f"mtllib {os.path.basename(base)}.mtl\no {name}\n")
         for v in mesh.V:
             o.write(f"v {v[0]:.5f} {v[1]:.5f} {v[2]:.5f}\n")
@@ -227,7 +227,7 @@ def main(argv: Sequence[str]) -> int:
         names = export_all(argv[1])
         print(f"wrote {len(names)} models to {argv[1]}: {', '.join(names)}")
         return 0
-    print("usage: python -m tactical_game.ui.objmodel export DIR   (writes the code-built models as OBJ files)")
+    print("usage: python -m tactical_game.ui.cpu_render.objmodel export DIR   (writes the code-built models as OBJ files)")
     return 2
 
 

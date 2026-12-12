@@ -16,11 +16,11 @@ import pygame
 
 from tactical_game.domain import Side
 
-from . import constants as K
+from .. import constants as K
 from . import models as M
-from .camera import HALF, Camera
-from .gamedata import BASES, BOARD_N, COVER, WALLS
-from .gfx import hash01
+from ..camera import HALF, Camera
+from ..gamedata import BASES, BOARD_N, COVER, WALLS
+from ..gfx import hash01
 from .look import CONTACT_MUL, SHADOW_MUL, ellipse_pts, grade_rgb, soft_mask
 from . import island as isl
 from .island import Island, make_islet

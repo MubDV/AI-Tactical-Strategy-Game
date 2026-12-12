@@ -1,4 +1,4 @@
-"""Save one picture without a window:  python -m gpu_test.still out.png [quality] [width height]"""
+"""Save one picture without a window:  python -m tactical_game.ui.gpu_render.still out.png [quality] [width height]"""
 import os
 import sys
 import time

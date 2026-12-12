@@ -31,5 +31,5 @@ Anything else uses the colour (`Kd`) written in the `.mtl` file; a face with no 
 
 ## Check it
 
-`python -m tactical_game.ui.objmodel export some_folder` writes the code-built models out as OBJ files, a starting point to
+`python -m tactical_game.ui.cpu_render.objmodel export some_folder` writes the code-built models out as OBJ files, a starting point to
 open in Blender. Every file added here must be listed in `../manifest.json` with its source and licence.

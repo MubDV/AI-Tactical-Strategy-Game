@@ -19,16 +19,16 @@ from tactical_game import rules
 from tactical_game.domain import ActionKind, Direction, Side, Unit, UnitType
 from tactical_game.state import GameState
 
-from . import constants as K
-from . import font
+from .. import constants as K
+from .. import font
 from . import look as L
 from . import models as M
-from . import projection as P
-from .art import Art, team_palette
-from .gamedata import BASES, MAX_HP, airstrike_area, cell_of
-from .gfx import new_surface
+from .. import projection as P
+from ..art import Art, team_palette
+from ..gamedata import BASES, MAX_HP, airstrike_area, cell_of
+from ..gfx import new_surface
 from .scene3d import Batch, place, unit_parts
-from .view import View
+from ..view import View
 from .world import World, cell_xy, shadow_polygon
 
 MOVE_INTERNAL = 2.0                                         # ... and at most 2x while the camera is moving (the picture is scaled up)
@@ -171,7 +171,7 @@ class BoardRenderer:
 
     def draw_backdrop(self, now: float, zoom: float = 0.62, centre=None):
         """The menus: the bare meadow seen from a slowly circling camera."""
-        from .camera import Camera
+        from ..camera import Camera
         self._yaw_t_menu = now
         cam = Camera(math.radians(30.0) + now * 0.06, math.radians(24.0), zoom, (0.0, 0.0), centre=centre)
         self.world_surf = self.render_world(self.out_scale, cam, empty=True)

@@ -15,9 +15,9 @@ import numpy as np
 
 from tactical_game.domain import Side
 
-from . import constants as K
+from .. import constants as K
 from . import objmodel as _obj
-from .gfx import hash01
+from ..gfx import hash01
 
 Color = Tuple[float, float, float]
 

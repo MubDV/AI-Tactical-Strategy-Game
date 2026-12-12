@@ -94,7 +94,7 @@ class LoadingScene(_Scene):
 
     @staticmethod
     def _side_view(utype: UnitType, size: int) -> pygame.Surface:
-        from .scene3d import Batch, unit_parts
+        from .cpu_render.scene3d import Batch, unit_parts
         S = size * 3
         cam = Camera(math.radians(14.0), math.radians(16.0), 1.0, dist=9.0, focal=S * 7.0, centre=(S / 2, S * 0.55),
                      target_z=0.40)

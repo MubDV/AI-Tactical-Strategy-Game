@@ -6,8 +6,8 @@ import pygame
 import pytest
 
 from tactical_game.ui import constants as K
-from tactical_game.ui import models as M
-from tactical_game.ui import objmodel as O
+from tactical_game.ui.cpu_render import models as M
+from tactical_game.ui.cpu_render import objmodel as O
 
 CUBE = """# a unit cube, one material per half
 mtllib cube.mtl
@@ -89,7 +89,7 @@ def test_fix_winding_turns_an_inside_out_cube_outwards(cube, tmp_path):
     (tmp_path / "cube.mtl").write_text("newmtl rare_paint\nKd 0.2 0.4 0.6\n")
     fixed = O.load_obj(str(p), fix_winding=True, jitter=0)
     centre = fixed.V.mean(axis=0)
-    from tactical_game.ui.models import face_normals
+    from tactical_game.ui.cpu_render.models import face_normals
     cen = fixed.V[fixed.F].mean(axis=1)
     assert ((cen - centre) * face_normals(fixed.V, fixed.F)).sum(axis=1).min() > 0
 
@@ -131,7 +131,7 @@ def test_an_installed_obj_replaces_the_code_built_model_and_removing_it_restores
 def test_an_obj_unit_draws_in_both_team_colours(tmp_path, monkeypatch):
     from tactical_game.domain import Side, UnitType
     from tactical_game.ui import projection as P
-    from tactical_game.ui.scene3d import Batch, unit_parts
+    from tactical_game.ui.cpu_render.scene3d import Batch, unit_parts
     O.write_obj(M.tank(1), str(tmp_path / "tank.obj"), "tank")
     monkeypatch.setattr(O, "MODEL_DIR", str(tmp_path))
     M.tank.cache_clear()

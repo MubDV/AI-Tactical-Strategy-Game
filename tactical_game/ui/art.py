@@ -39,7 +39,7 @@ def make_highlight(color, fill_alpha=64, border_alpha=235, rim=0.90) -> pygame.S
 
 def render_unit(utype: UnitType, side: Side, size: int, supersample: int = 3) -> pygame.Surface:
     """A unit rendered from its 3D model into a transparent size x size picture (menu icons, the asset list)."""
-    from .scene3d import Batch, unit_parts
+    from .cpu_render.scene3d import Batch, unit_parts
     S = size * supersample
     yaw_cam = math.radians(52.0) + (math.pi if side == Side.AI else 0.0)
     k = {UnitType.TANK: 7.0}.get(utype, 8.6)

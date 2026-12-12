@@ -7,7 +7,7 @@ import random
 import numpy as np
 
 from tactical_game.config import GameConfig
-from tactical_game.ui import island as I
+from tactical_game.ui.cpu_render import island as I
 
 from . import floating as FL
 from . import meshes as M

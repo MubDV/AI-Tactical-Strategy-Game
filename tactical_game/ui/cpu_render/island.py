@@ -14,8 +14,8 @@ from typing import List, Tuple
 import numpy as np
 
 from . import models as M
-from .gamedata import BOARD_N
-from .gfx import hash01
+from ..gamedata import BOARD_N
+from ..gfx import hash01
 from .models import Builder, Mesh
 
 N_SEG = 64

@@ -12,7 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 import numpy as np
 import pygame
 
-from .camera import NEAR, Camera
+from ..camera import NEAR, Camera
 from .look import grade_rgb
 from .models import Mesh
 

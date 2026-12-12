@@ -11,10 +11,10 @@ import pytest
 
 from tactical_game.domain import Side, UnitType
 from tactical_game.ui import constants as K
-from tactical_game.ui import models as M
+from tactical_game.ui.cpu_render import models as M
 from tactical_game.ui.camera import Camera, default_camera
-from tactical_game.ui.scene3d import Batch, place, unit_parts
-from tactical_game.ui.world import World, cell_xy
+from tactical_game.ui.cpu_render.scene3d import Batch, place, unit_parts
+from tactical_game.ui.cpu_render.world import World, cell_xy
 
 
 def all_meshes():

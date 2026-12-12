@@ -28,7 +28,7 @@ from .hud import Hud
 from .lineup_scene import LineupScene
 from .match_scene import MatchScene
 from .menu_scene import LoadingScene
-from .renderer import BoardRenderer
+from .cpu_render.renderer import BoardRenderer
 from .scaling import Viewport, compute_viewport, window_to_logical
 
 TITLE = "Ground Zero"

@@ -1,4 +1,4 @@
-"""The GPU test window:  python -m gpu_test   (not part of the game; only here to judge the look and the speed)."""
+"""The GPU render window:  python -m tactical_game.ui.gpu_render   (not used by the game yet)."""
 from __future__ import annotations
 
 import argparse
@@ -50,7 +50,7 @@ class Overlay:
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="python -m gpu_test")
+    ap = argparse.ArgumentParser(prog="python -m tactical_game.ui.gpu_render")
     ap.add_argument("--frames", type=int, default=0, help="close after this many frames and print the speed")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="high")
     args = ap.parse_args()
@@ -63,7 +63,7 @@ def main():
         pygame.display.gl_set_attribute(attr, value)
     desk = pygame.display.get_desktop_sizes()[0]
     pygame.display.set_mode((min(1600, desk[0] - 80), min(900, desk[1] - 120)), pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE, vsync=0)
-    pygame.display.set_caption("Ground Zero: GPU test")
+    pygame.display.set_caption("Ground Zero: GPU render")
     ctx = moderngl.create_context(require=330)
     gpu = ctx.info["GL_RENDERER"]
     print("Graphics card in use:", gpu)
@@ -124,7 +124,7 @@ def main():
                 elif e.key == pygame.K_F12:
                     size = pygame.display.get_window_size()
                     pic = pygame.image.frombuffer(ctx.screen.read(viewport=(0, 0, *size), components=3), size, "RGB")
-                    pygame.image.save(pygame.transform.flip(pic, False, True), time.strftime("gpu_test_%H%M%S.png"))
+                    pygame.image.save(pygame.transform.flip(pic, False, True), time.strftime("gpu_render_%H%M%S.png"))
         now = time.perf_counter()
         if spin:
             view.yaw += (now - last) * math.radians(14)

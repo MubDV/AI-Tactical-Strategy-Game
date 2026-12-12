@@ -68,7 +68,7 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | --- | --- | --- |
 | M1 window, logical surface, letterbox, clock | `ui/app.py`, `ui/scaling.py` | `tests/test_scaling.py`: round trip for 7 window sizes, clicks on the black bars are rejected |
 | M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each tile corner, outside points give None, painter order, N/E/S/W directions on screen, zoom and pan keep the models the same shape |
-| M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/world.py`, `ui/models.py`, `ui/scene3d.py` | `tests/test_smoke.py`, `tests/test_3d.py`: six units in the final spawn slots, a frame draws, every model is well formed and draws in both team colours, screenshots work |
+| M3 board from the real state | `ui/gamedata.py`, `ui/cpu_render/renderer.py`, `ui/cpu_render/world.py`, `ui/cpu_render/models.py`, `ui/cpu_render/scene3d.py` | `tests/test_smoke.py`, `tests/test_3d.py`: six units in the final spawn slots, a frame draws, every model is well formed and draws in both team colours, screenshots work |
 | Loading screen and main menu | `ui/menu_scene.py` | `tests/test_menu.py`: loading leads to the menu, PLAY leads to the lineup, QUIT closes the app |
 | Pause menu (gear) | `ui/pause_menu.py`, `ui/match_scene.py` | `tests/test_pause.py`: resume, game keys ignored while open, Esc, restart, exit to menu |
 | Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
@@ -78,7 +78,7 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Q9 AI worker thread | `ui/ai_worker.py` | `tests/test_match_flow.py`: result arrives once, cancel drops a stale result, a crashing search is reported |
 | Q6 AI panel and turn banner | `ui/hud.py` | The panel shows `explain()` of the AI's last search; the banner says AI THINKING while it runs |
 | Q10 end panel | `ui/result_pane.py` | `tests/test_match_flow.py`: a whole match is played through clicks, play again and new lineup work |
-| Q5 airstrike preview and last-action overlay | `ui/renderer.py`, `ui/match_scene.py` | `tests/test_extras.py`: hover numbers equal `rules.airstrike_expected_damage`, friendly units are flagged, every action leaves a dashed trail for about a second, struck squares are outlined |
+| Q5 airstrike preview and last-action overlay | `ui/cpu_render/renderer.py`, `ui/match_scene.py` | `tests/test_extras.py`: hover numbers equal `rules.airstrike_expected_damage`, friendly units are flagged, every action leaves a dashed trail for about a second, struck squares are outlined |
 | Q6 message line | `ui/hud.py` | `tests/test_extras.py`: notices for a few seconds, then the last action of each side (YOU / AI) |
 | Q3 asset manifest | `ui/assets.py`, `ui/assets/manifest.json`, `ASSETS.md` | `tests/test_extras.py`: manifest valid, a missing file is named, tiles and unit pictures are cached and scaled with nearest neighbour, lettered fallback shape |
 | Q11 `--debug`, `--ply-limit N`, asset list | `ui/app.py` | `tests/test_extras.py`: validation switches on, the limit reaches the rules, the HUD and the end panel, a match ends on the limit |
@@ -91,23 +91,26 @@ tactical_game/
   __main__.py          python -m tactical_game
   ui/
     constants.py       every number: sizes, layout rectangles, palette (change values here only)
-    look.py            finishing touches: colour grade, soft shadows, vignette, bloom, clouds, drifting pollen
-    objmodel.py        loads OBJ models (colourless, named materials) from ui/assets/models, with the code-built models as fallback
     camera.py          the 3D perspective camera (yaw, pitch, zoom, pan) with an exact ground-plane inverse for picking
     rig.py             the always-on free camera: drag to pan, right-drag to orbit, wheel to zoom, hide the HUD, smooth glide
-    island.py          the floating island: outline, layered earth, crystals, roots, small islets, drifting rocks
-    sky.py             the sky (worked out per pixel from the view direction) and the soft clouds under and around the island
     projection.py      grid <-> screen, picking and painter order through the current camera
     scaling.py         letterbox viewport and window <-> logical mouse mapping
     gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
-    models.py          the low-poly 3D models: pines, trees, bushes, boulders, cabins with flags, the five units
-    scene3d.py         the small software 3D renderer: lighting, back-face culling, depth sorting, polygon fill
-    world.py           the island scene: checkered lawn, props on the board, scenery and islets, sky, shadows, flowers, draw layers
     art.py             HUD highlight swatches and the unit icons (rendered from the 3D models)
     art_terrain.py     48x24 terrain swatches for the HUD legend and the plain menu backdrop
     font.py            built-in 5x7 pixel font (no font file, no licence)
     gfx.py             colour maths and outline helpers
-    renderer.py        draws the 3D picture (props and units sorted together), ground highlights and shadows, HP bars, floating text
+    cpu_render/        the board drawn on the processor (pygame + numpy): what the game uses
+      renderer.py      draws the 3D picture (props and units sorted together), ground highlights and shadows, HP bars, floating text
+      world.py         the island scene: checkered lawn, props on the board, scenery and islets, sky, shadows, flowers, draw layers
+      scene3d.py       the small software 3D renderer: lighting, back-face culling, depth sorting, polygon fill
+      models.py        the low-poly 3D models: pines, trees, bushes, boulders, cabins with flags, the five units
+      island.py        the floating island: outline, layered earth, crystals, roots, small islets, drifting rocks
+      sky.py           the sky (worked out per pixel from the view direction) and the soft clouds under and around the island
+      look.py          finishing touches: colour grade, soft shadows, vignette, bloom, clouds, drifting pollen
+      objmodel.py      loads OBJ models (colourless, named materials) from ui/assets/models, with the code-built models as fallback
+    gpu_render/        the board drawn on the graphics card (OpenGL, needs moderngl); not used by the game yet:
+                       double-click run_gpu_render.bat, or python -m tactical_game.ui.gpu_render
     hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
     view.py            hover, selection, slide animation, floating text
     app.py             window, main loop, scene switch (loading -> menu -> lineup -> match), screenshot mode
@@ -170,7 +173,7 @@ the speeds and the drag threshold are at the top of `ui/rig.py`.
 
 The board sits on a small floating island: a flat top with a ring of pines, boulders with grass caps and a stone gateway round the lawn, then
 layered earth (grass lip, topsoil, brown strata, grey rock) tapering to a rocky point, with glowing crystals, hanging roots, stones set in the
-cliff, small islets and loose rocks drifting around it, over a sea of clouds. Everything is generated from fixed seeds in `ui/island.py`, so it
-looks the same every run. You can orbit all the way round and down to the underside; the sky follows the view direction (`ui/sky.py`).
+cliff, small islets and loose rocks drifting around it, over a sea of clouds. Everything is generated from fixed seeds in `ui/cpu_render/island.py`, so it
+looks the same every run. You can orbit all the way round and down to the underside; the sky follows the view direction (`ui/cpu_render/sky.py`).
 For speed, scenery that cannot overlap a unit on the screen is painted once into a cached background; only the pieces that could are sorted
 together with the units each frame (`World._partition`).

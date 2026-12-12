@@ -6,7 +6,7 @@ import pygame
 import pytest
 
 from tactical_game.ui import constants as K
-from tactical_game.ui import look as L
+from tactical_game.ui.cpu_render import look as L
 from tactical_game.ui import projection as P
 from tactical_game.ui.app import App
 
