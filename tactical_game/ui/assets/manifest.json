@@ -1,14 +1,85 @@
 {
   "note": "Every picture and font the game shows. 'file' is null when the asset is built by code at start-up, so there is nothing to install. If a listed file is ever added and goes missing, validate_manifest() names it and the game draws a lettered fallback shape instead of stopping.",
   "assets": [
-    {"id": "ground_tiles", "kind": "tile", "what": "the checkered lawn, the grass around it and the 48x24 terrain swatches of the HUD legend", "file": null, "source": "original, built by code (ui/world.py, ui/art_terrain.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "board_backdrop", "kind": "tile", "what": "golden-hour sky with soft clouds, far hills, flowers, grass tufts, soft shadows with contact shading", "file": null, "source": "original, built by code (ui/world.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "finishing_effects", "kind": "effect", "what": "anti-aliasing by supersampling, a gentle colour grade, vignette, bloom and drifting pollen", "file": null, "source": "original, built by code (ui/look.py, ui/renderer.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "props", "kind": "prop", "what": "3D low-poly boulders with grass caps (walls), stacked-cone pines, round trees and bushes (cover), scenery", "file": null, "source": "original, built by code (ui/models.py, ui/world.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "headquarters", "kind": "prop", "what": "the two wooden cabins with a stone base, a chimney and a waving team flag", "file": null, "source": "original, built by code (ui/models.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "unit_models", "kind": "unit", "what": "Tank, Sniper, Scout, Bomber (helicopter with spinning rotors) and Miner as 3D low-poly models in both team colours", "file": null, "source": "original, built by code (ui/models.py, ui/scene3d.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "unit_icons", "kind": "icon", "what": "30 px unit icons for the HUD and the lineup screen", "file": null, "source": "rendered from the 3D unit models at run time (ui/art.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "highlights", "kind": "effect", "what": "move, attack, burrow, airstrike, hover and select tile highlights", "file": null, "source": "original, drawn by code (ui/renderer.py, ui/art.py)", "licence": "original work by the team, no third-party material"},
-    {"id": "font", "kind": "font", "what": "5x7 pixel font used for every piece of text", "file": null, "source": "original glyph table (ui/font.py)", "licence": "original work by the team, no third-party material"}
+    {
+      "id": "ground_tiles",
+      "kind": "tile",
+      "what": "the checkered lawn, the grass around it and the 48x24 terrain swatches of the HUD legend",
+      "file": null,
+      "source": "original, built by code (ui/world.py, ui/art_terrain.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "board_backdrop",
+      "kind": "tile",
+      "what": "golden-hour sky with soft clouds, far hills, flowers, grass tufts, soft shadows with contact shading",
+      "file": null,
+      "source": "original, built by code (ui/world.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "finishing_effects",
+      "kind": "effect",
+      "what": "anti-aliasing by supersampling, a gentle colour grade, vignette, bloom and drifting pollen",
+      "file": null,
+      "source": "original, built by code (ui/look.py, ui/renderer.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "props",
+      "kind": "prop",
+      "what": "3D low-poly boulders with grass caps (walls), stacked-cone pines, round trees and bushes (cover), scenery",
+      "file": null,
+      "source": "original, built by code (ui/models.py, ui/world.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "headquarters",
+      "kind": "prop",
+      "what": "the two wooden cabins with a stone base, a chimney and a waving team flag",
+      "file": null,
+      "source": "original, built by code (ui/models.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "unit_models",
+      "kind": "unit",
+      "what": "Tank, Sniper, Scout, Bomber (helicopter with spinning rotors) and Miner as 3D low-poly models in both team colours",
+      "file": null,
+      "source": "original, built by code (ui/models.py, ui/scene3d.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "unit_icons",
+      "kind": "icon",
+      "what": "30 px unit icons for the HUD and the lineup screen",
+      "file": null,
+      "source": "rendered from the 3D unit models at run time (ui/art.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "highlights",
+      "kind": "effect",
+      "what": "move, attack, burrow, airstrike, hover and select tile highlights",
+      "file": null,
+      "source": "original, drawn by code (ui/renderer.py, ui/art.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "font",
+      "kind": "font",
+      "what": "5x7 pixel font used for every piece of text",
+      "file": null,
+      "source": "original glyph table (ui/font.py)",
+      "licence": "original work by the team, no third-party material"
+    },
+    {
+      "id": "floating_island",
+      "kind": "scene",
+      "what": "the floating island, its crystals, roots, islets, sky and clouds",
+      "file": null,
+      "source": "original, generated by code (ui/island.py, ui/sky.py, ui/world.py)",
+      "licence": "original work by the team, no third-party material"
+    }
   ]
 }

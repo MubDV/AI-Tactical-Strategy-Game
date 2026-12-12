@@ -2,7 +2,7 @@
 
 World coordinates are in tiles, centred on the board: x to the East, y to the North, z up. A board cell (row, col) sits
 at x = col - 3.5, y = 3.5 - row. The camera looks at a point on the ground (the board centre plus the pan), from a
-distance, at a yaw (0 = from the south looking north, 45 = from the south-east: the diamond view) and a pitch (the
+distance, at a yaw (0 = from the south looking north, 45 = from the south-east: where the camera starts) and a pitch (the
 elevation above the ground). Zoom changes the focal length, so it never changes the perspective of the models.
 
 Because the ground is a plane, the map from the ground to the screen has an exact inverse (a ray meets the plane z = 0),
@@ -20,11 +20,9 @@ from . import constants as K
 HALF = (K.BOARD_N - 1) / 2.0
 YAW_ISO = math.radians(45.0)
 PITCH_ISO = math.radians(38.0)
-YAW_FRONT = 0.0
-PITCH_FRONT = math.radians(61.0)
-ZOOM_FRONT = 1.14
-PITCH_MIN_DEG, PITCH_MAX_DEG = 12.0, 89.0                     # photo mode limits (almost along the ground .. almost straight down)
-ZOOM_MIN, ZOOM_MAX = 0.5, 3.6
+ZOOM_START = 0.72
+PITCH_MIN_DEG, PITCH_MAX_DEG = 10.0, 89.0                     # the free camera's limits (almost along the ground .. almost straight down)
+ZOOM_MIN, ZOOM_MAX = 0.35, 3.6
 NEAR = 0.8
 HAVE_NUMPY = True                                             # kept for older callers: numpy is required now
 
@@ -43,14 +41,13 @@ class Camera:
         self.dist = K.CAM_DIST if dist is None else dist
         self.focal = (K.CAM_PX_PER_TILE * K.CAM_DIST if focal is None else focal) * self.zoom
         self.cx, self.cy = (K.CAM_CX, K.CAM_CY) if centre is None else centre
-        self.still = False                                     # set by photo.py when the camera has stopped moving
+        self.still = False                                     # set by rig.py when the camera has stopped moving
         sy, cyaw, sp, cp = math.sin(self.yaw), math.cos(self.yaw), math.sin(self.pitch), math.cos(self.pitch)
         self.target = np.array([self.pan[0], self.pan[1], target_z], dtype=np.float64)
         self.fwd = np.array([-sy * cp, cyaw * cp, -sp])
         self.right = np.array([cyaw, sy, 0.0])
         self.up = np.cross(self.right, self.fwd)
         self.pos = self.target - self.fwd * self.dist
-        self.is_front = self.pitch > (PITCH_ISO + PITCH_FRONT) / 2
 
     # ---------------------------------------------------------------- projection
     def key(self) -> tuple:
@@ -107,9 +104,6 @@ class Camera:
         return r is not None and -0.5 <= r[0] <= K.BOARD_N - 0.5 and -0.5 <= r[1] <= K.BOARD_N - 0.5
 
 
-def front_camera() -> Camera:
-    return Camera(YAW_FRONT, PITCH_FRONT, ZOOM_FRONT)
-
-
-def diamond_camera() -> Camera:
-    return Camera(YAW_ISO, PITCH_ISO, 1.0)
+def default_camera() -> Camera:
+    """Where the camera starts (and where the 0 key brings it back to)."""
+    return Camera(YAW_ISO, PITCH_ISO, ZOOM_START)

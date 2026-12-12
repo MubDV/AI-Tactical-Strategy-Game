@@ -20,14 +20,18 @@ from . import models as M
 from .camera import HALF, Camera
 from .gamedata import BASES, BOARD_N, COVER, WALLS
 from .gfx import hash01
-from .look import CONTACT_MUL, SHADOW_MUL, ellipse_pts, grade_rgb, paint_clouds, soft_mask
+from .look import CONTACT_MUL, SHADOW_MUL, ellipse_pts, grade_rgb, soft_mask
+from . import island as isl
+from .island import Island, make_islet
 from .scene3d import SHADOW_DIR, Batch, Part, place
+from .sky import CloudField, render_sky
 
 HAZE = (238, 224, 172)
 SKY_TOP, SKY_MID, SKY_LOW = (226, 178, 132), (248, 214, 150), (255, 236, 178)
 LAWN_A, LAWN_B = (140, 202, 86), (102, 166, 60)
 GRASS_A, GRASS_B = (108, 168, 64), (92, 150, 56)
 BOARD_EDGE = (176, 220, 112)
+GLOW_RGB = (70, 190, 230)
 FLOWER_COLORS = [(250, 246, 226), (255, 222, 96), (255, 156, 184), (255, 150, 70), (210, 150, 240), (255, 255, 255)]
 
 
@@ -71,23 +75,32 @@ class World:
         self.shadows: List[list] = []                       # polygons (world x, y) of static shadows
         self.contact: List[tuple] = []                      # (x, y, radius) where something stands on the ground
         self.props: List[Part] = []                         # lit parts on the board: sorted together with the units
-        self.decor = Batch()                                # scenery outside the board: painted behind everything
+        self.island = Island()
+        self.body = Batch()                                  # the island itself, painted first (sorted by its own faces)
+        self.body.add(place(self.island.mesh, 0.0, 0.0, 0.0))
+        self.decor: List[Part] = []                          # scenery on the island, outside the board
+        self.decor_xy: List[Tuple[float, float]] = []
+        self.islets: List[Part] = []                         # the small floating islands
+        self.islet_xy: List[Tuple[float, float]] = []
         self._ground = self._build_ground()
         self._flowers = self._build_flowers()
         self._build_props()
         self._build_decor()
+        self._build_islets()
+        self.decor_xy = np.array(self.decor_xy)
+        self.islet_xy = np.array(self.islet_xy)
+        self._decor_box = self._extent(self.decor)
+        self._islet_box = self._extent(self.islets)
         self.shadow_world = [np.array(p, dtype=np.float64) for p in self.shadows]
+        self.clouds = CloudField()
         self._sky = {}
-        self._cache = None
+        self._split_key = None
+        self._split = None
+        self._glow_sprite = None
 
     # ---------------------------------------------------------------- ground
     def _build_ground(self):
-        quads, cols, kinds = [], [], []
-
-        def add(x0, y0, x1, y1, col, kind):
-            quads.append((x0, y0, x1, y1))
-            cols.append(col)
-            kinds.append(kind)
+        quads, cols = [], []
 
         def jit(c, i, j, amt):
             k = 1.0 + (hash01(i, j, 17) - 0.5) * 2 * amt
@@ -99,35 +112,18 @@ class World:
                 x, y = cell_xy(r, c)
                 for a in range(2):
                     for b in range(2):
-                        add(x - 0.5 + a * 0.5, y - 0.5 + b * 0.5, x + a * 0.5, y + b * 0.5,
-                            jit(base, r * 2 + a, c * 2 + b, 0.035), 0)
-        inner = BOARD_N / 2.0
-        for size, ext in ((1.0, 9), (2.0, 25), (8.0, 72)):             # rings of ever bigger cells around the lawn
-            n = int(2 * ext / size)
-            for i in range(n):
-                for j in range(n):
-                    x0, y0 = -ext + i * size, -ext + j * size
-                    if abs(x0 + size / 2) < inner and abs(y0 + size / 2) < inner:
-                        continue
-                    if size > 1.0:
-                        prev = {2.0: 9, 8.0: 25}[size]
-                        if abs(x0 + size / 2) < prev and abs(y0 + size / 2) < prev:
-                            continue
-                    v = 0.5 * hash01(int(x0 * 2), int(y0 * 2), 5) + 0.5 * hash01(int(x0 / 3), int(y0 / 3), 6)
-                    base = (GRASS_A[0] + (GRASS_B[0] - GRASS_A[0]) * v, GRASS_A[1] + (GRASS_B[1] - GRASS_A[1]) * v,
-                            GRASS_A[2] + (GRASS_B[2] - GRASS_A[2]) * v)
-                    add(x0, y0, x0 + size, y0 + size, jit(base, i, j, 0.03), 1)
-        Q = np.array(quads)
-        return {"q": Q, "c": np.array(cols, dtype=np.float64), "centre": np.c_[(Q[:, 0] + Q[:, 2]) / 2, (Q[:, 1] + Q[:, 3]) / 2]}
+                        quads.append((x - 0.5 + a * 0.5, y - 0.5 + b * 0.5, x + a * 0.5, y + b * 0.5))
+                        cols.append(jit(base, r * 2 + a, c * 2 + b, 0.035))
+        return {"q": np.array(quads), "c": np.array(cols, dtype=np.float64)}
 
     def _build_flowers(self):
         rnd = random.Random(11)
         pts = []
-        for _ in range(70):                                           # on and around the lawn
+        for _ in range(70):                                           # on the lawn
             pts.append((rnd.uniform(-4.4, 4.4), rnd.uniform(-4.4, 4.4)))
-        for _ in range(90):
-            x, y = rnd.uniform(-14, 14), rnd.uniform(-14, 14)
-            if abs(x) > 4.6 or abs(y) > 4.6:
+        while len(pts) < 70 + 110:                                    # and on the grass around it
+            x, y = rnd.uniform(-9, 9), rnd.uniform(-9, 9)
+            if (abs(x) > 4.6 or abs(y) > 4.6) and isl.inside(x, y, 0.5):
                 pts.append((x, y))
         P = np.array(pts)
         cols = np.array([FLOWER_COLORS[rnd.randrange(len(FLOWER_COLORS))] for _ in pts])
@@ -135,7 +131,8 @@ class World:
 
     # ---------------------------------------------------------------- props on the board
     def _shadow(self, x, y, r, h, k=0.7):
-        self.shadows.append(shadow_polygon(x, y, r, h, k))
+        poly = [isl.clamp_inside(px, py, 0.1) for px, py in shadow_polygon(x, y, r, h, k)]      # never out over the edge
+        self.shadows.append(poly)
         self.contact.append((x, y, r))
 
     def _build_props(self):
@@ -180,7 +177,7 @@ class World:
                 return True
         return False
 
-    # ---------------------------------------------------------------- scenery outside the board
+    # ---------------------------------------------------------------- scenery on the island, outside the board
     def _build_decor(self):
         rnd = random.Random(23)
         placed: List[Tuple[float, float, float]] = []
@@ -188,101 +185,195 @@ class World:
         def free(x, y, r):
             if abs(x) < 4.9 and abs(y) < 4.9:
                 return False
+            if not isl.inside(x, y, 0.35 + r):
+                return False
             return all((x - px) ** 2 + (y - py) ** 2 > (r + pr) ** 2 for px, py, pr in placed)
 
-        def fog_for(x, y):
-            return (HAZE, max(0.0, min(0.62, (math.hypot(x, y) - 14.0) / 48.0)))
-
-        def put(mesh, x, y, r, yaw, scale, shadow_h=None, fog=True):
+        def put(mesh, x, y, r, yaw, scale, shadow_h=None):
             placed.append((x, y, r * scale))
-            self.decor.add(place(mesh, x, y, 0.0, yaw=yaw, scale=scale, fog=fog_for(x, y) if fog else None))
+            self.decor.append(place(mesh, x, y, 0.0, yaw=yaw, scale=scale))
+            self.decor_xy.append((x, y))
             if shadow_h:
                 self._shadow(x, y, r * scale * 0.7, shadow_h * scale, 0.85)
 
-        for k in range(7):                                            # big boulders with grass caps, like the reference
-            for _ in range(40):
-                a = rnd.uniform(0, math.tau)
-                d = rnd.uniform(8.0, 14.0)
+        def rim_spot(lo, hi):
+            a = rnd.uniform(0, math.tau)
+            d = isl.TOP_EDGE * isl.rim_radius(a) - rnd.uniform(lo, hi)
+            return d * math.cos(a), d * math.sin(a)
+
+        for k in range(5):                                            # big boulders with grass caps in the corners
+            for _ in range(60):
+                a = math.pi / 4 + k * math.pi / 2 + rnd.uniform(-0.5, 0.5)
+                d = rnd.uniform(5.6, 7.0)
                 x, y = d * math.cos(a), d * math.sin(a)
-                sc = rnd.uniform(1.5, 2.4)
+                sc = rnd.uniform(1.5, 2.2)
                 if free(x, y, 0.5 * sc):
                     put(M.boulder(k % 4, True), x, y, 0.5, rnd.uniform(0, 6.28), sc, 0.86)
                     for j in range(2):
-                        px, py = x + rnd.uniform(-1, 1) * sc * 0.7, y + rnd.uniform(-1, 1) * sc * 0.7
-                        if free(px, py, 0.5):
-                            put(M.boulder((k + j + 1) % 4, False), px, py, 0.5, rnd.uniform(0, 6.28), rnd.uniform(0.9, 1.5), 0.86)
+                        px, py = x + rnd.uniform(-1, 1) * sc * 0.8, y + rnd.uniform(-1, 1) * sc * 0.8
+                        if free(px, py, 0.4):
+                            put(M.boulder((k + j + 1) % 4, False), px, py, 0.5, rnd.uniform(0, 6.28), rnd.uniform(0.7, 1.1), 0.86)
                     break
-        for _ in range(34):                                           # pines
-            for _try in range(30):
-                d = rnd.uniform(5.6, 17.0)
-                a = rnd.uniform(0, math.tau)
-                x, y = d * math.cos(a), d * math.sin(a)
-                sc = rnd.uniform(0.95, 1.7)
-                if free(x, y, 0.22 * sc):
-                    put(M.pine(rnd.randrange(3)), x, y, 0.22, rnd.uniform(0, 6.28), sc, 0.86)
+        for _ in range(56):                                           # the ring of pines round the rim
+            for _try in range(40):
+                x, y = rim_spot(0.5, 1.9)
+                sc = rnd.uniform(1.1, 1.9)
+                if free(x, y, 0.2 * sc):
+                    put(M.pine(rnd.randrange(3)), x, y, 0.2, rnd.uniform(0, 6.28), sc, 0.86)
                     break
-        for _ in range(8):                                            # round trees
-            for _try in range(30):
-                d = rnd.uniform(6.2, 15.0)
-                a = rnd.uniform(0, math.tau)
-                x, y = d * math.cos(a), d * math.sin(a)
-                sc = rnd.uniform(1.1, 1.7)
+        for _ in range(7):                                            # round trees
+            for _try in range(40):
+                x, y = rim_spot(0.9, 2.4)
+                sc = rnd.uniform(1.1, 1.6)
                 if free(x, y, 0.4 * sc):
                     put(M.round_tree(rnd.randrange(3)), x, y, 0.4, rnd.uniform(0, 6.28), sc, 1.1)
                     break
-        for _ in range(14):                                           # bushes and stones
-            for _try in range(30):
-                d = rnd.uniform(5.4, 14.0)
-                a = rnd.uniform(0, math.tau)
-                x, y = d * math.cos(a), d * math.sin(a)
+        for _ in range(16):                                           # bushes
+            for _try in range(40):
+                x, y = rim_spot(0.5, 2.2)
                 if free(x, y, 0.25):
                     put(M.bush(rnd.randrange(3)), x, y, 0.22, rnd.uniform(0, 6.28), rnd.uniform(1.0, 1.5), 0.24)
                     break
-        for _ in range(34):
-            x, y = rnd.uniform(-15, 15), rnd.uniform(-15, 15)
+        for _ in range(26):
+            x, y = rnd.uniform(-8, 8), rnd.uniform(-8, 8)
             if free(x, y, 0.12):
                 put(M.pebble(rnd.randrange(3)), x, y, 0.1, rnd.uniform(0, 6.28), rnd.uniform(1.0, 2.0))
-        for _ in range(80):
-            x, y = rnd.uniform(-12, 12), rnd.uniform(-12, 12)
+        for _ in range(60):
+            x, y = rnd.uniform(-8, 8), rnd.uniform(-8, 8)
             if free(x, y, 0.05):
-                self.decor.add(place(M.tuft(rnd.randrange(3)), x, y, 0.0, yaw=rnd.uniform(0, 6.28), scale=rnd.uniform(0.9, 1.5)))
-        for k in range(14):                                           # far hills and rocky peaks on the horizon
-            a = math.tau * k / 14 + rnd.uniform(-0.2, 0.2)
-            d = rnd.uniform(38, 56)
+                self.decor.append(place(M.tuft(rnd.randrange(3)), x, y, 0.0, yaw=rnd.uniform(0, 6.28), scale=rnd.uniform(0.9, 1.5)))
+                self.decor_xy.append((x, y))
+        ax, ay = 0.0, 5.5                                            # a stone gateway on the far edge
+        if free(ax, ay, 0.75):
+            self.decor.append(place(M.ruin_arch(), ax, ay, 0.0, yaw=0.0, scale=1.0))
+            self.decor_xy.append((ax, ay))
+            self._shadow(ax - 0.7, ay, 0.3, 1.9, 0.85)
+            self._shadow(ax + 0.7, ay, 0.3, 1.9, 0.85)
+
+    def _build_islets(self):
+        specs = [(125, 12.6, 1.8, 1.5, 3), (205, 11.4, -2.2, 1.2, 4), (300, 12.8, 0.6, 1.7, 5), (350, 11.0, 3.4, 0.9, 6),
+                 (80, 13.4, -4.2, 1.1, 7), (250, 14.5, 4.6, 1.4, 8)]
+        for a, d, z, r, seed in specs:
+            a = math.radians(a)
             x, y = d * math.cos(a), d * math.sin(a)
-            sc = rnd.uniform(9.0, 16.0)
-            rocky = k % 3 == 1
-            self.decor.add(place(M.hill(k % 3, rocky), x, y, -0.5, yaw=rnd.uniform(0, 6.28), scale=sc * (1.1 if rocky else 1.0),
-                                 fog=(HAZE, 0.42 + 0.2 * (d - 38) / 18)))
+            self.islets.append(place(make_islet(seed, r), x, y, z, yaw=seed, fog=(HAZE, min(0.3, 0.015 * (d - 9.0)))))
+            self.islet_xy.append((x, y))
 
     # ---------------------------------------------------------------- drawing
-    def sky(self, w: int, h: int) -> pygame.Surface:
-        if (w, h) not in self._sky:
-            s = pygame.Surface((w, h))
-            for y in range(h):
-                t = y / max(1, h - 1)
-                a, b, u = (SKY_TOP, SKY_MID, t / 0.55) if t < 0.55 else (SKY_MID, SKY_LOW, (t - 0.55) / 0.45)
-                s.fill(tuple(int(a[i] + (b[i] - a[i]) * u) for i in range(3)), (0, y, w, 1))
-            glow = pygame.Surface((w, h), pygame.SRCALPHA)
-            for i in range(10, 0, -1):                                   # the low sun, a soft glow
-                pygame.draw.ellipse(glow, (255, 240, 190, 7), (int(w * 0.72) - i * w // 14, int(h * 0.04) - i * h // 20,
-                                                                2 * i * w // 14, 2 * i * h // 20))
-            s.blit(glow, (0, 0))
-            paint_clouds(s)
-            self._sky[(w, h)] = s
-        return self._sky[(w, h)]
+    def sky(self, cam: Camera, w: int, h: int, fine: bool = True) -> pygame.Surface:
+        key = (round(cam.yaw, 3), round(cam.pitch, 3), round(cam.zoom, 3), w, h, fine)
+        if key not in self._sky:
+            if len(self._sky) > 6:
+                self._sky.clear()
+            self._sky[key] = render_sky(cam, w, h, fine)
+        return self._sky[key]
+
+    @staticmethod
+    def _extent(parts: List[Part]):
+        ctr = np.array([(p.V.min(axis=0) + p.V.max(axis=0)) / 2 for p in parts]).reshape(-1, 3)
+        ext = np.array([0.5 * np.linalg.norm(p.V.max(axis=0) - p.V.min(axis=0)) for p in parts])
+        return ctr, ext
+
+    def _board_hull(self, cam: Camera):
+        """The screen outline (convex) of the box in which units and props can ever be: the board, 2.3 tiles high."""
+        h = BOARD_N / 2.0 + 0.2
+        P3 = np.array([(sx, sy, z) for sx in (-h, h) for sy in (-h, h) for z in (-0.3, 2.3)])
+        x, y, _ = cam.project(P3, 1.0)
+        pts = _hull([(float(a), float(b)) for a, b in zip(x, y)])
+        pts = np.array(pts)
+        area = 0.5 * np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1])
+        return pts if area > 0 else pts[::-1]
+
+    def _touches_board(self, cam: Camera, hull, ctr, ext):
+        """For each object: could it overlap (on the screen) something standing on the board? Conservative."""
+        sx, sy, zf = cam.project(ctr, 1.0)
+        r = ext * cam.focal / np.maximum(zf, 1e-3) + 3.0
+        a, bpt = hull, np.roll(hull, -1, axis=0)
+        e = bpt - a
+        nrm = np.c_[e[:, 1], -e[:, 0]] / np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)[:, None]     # outward for a counter-clockwise hull
+        d = ((np.c_[sx, sy][:, None, :] - a[None, :, :]) * nrm[None, :, :]).sum(axis=2).max(axis=1)
+        return (d <= r) | (zf < 2.0)
+
+    def _partition(self, cam: Camera):
+        """What goes into the still background and what must be sorted together with the units (decided from the view).
+        Scenery that cannot overlap anything on the board in the picture is painted once into the background."""
+        key = cam.key()
+        if self._split_key == key:
+            return self._split
+        hull = self._board_hull(cam)
+        tb = self._touches_board(cam, hull, self._decor_box[0], self._decor_box[1]).tolist()
+        bg, dyn = Batch(), []
+        for p, t in zip(self.decor, tb):
+            (dyn.append(p) if t else bg.add(p))
+        f = np.array([-math.sin(cam.yaw), math.cos(cam.yaw)])
+        ti = self._touches_board(cam, hull, self._islet_box[0], self._islet_box[1]).tolist()
+        di = (self.islet_xy @ f).tolist()
+        back, front, idyn = Batch(), Batch(), []
+        for p, t, d in zip(self.islets, ti, di):
+            if t:
+                idyn.append(p)
+            else:
+                (back if d > 0.0 else front).add(p)
+        self._split_key, self._split = key, (bg, dyn, back, front, idyn)
+        return self._split
+
+    def dynamic_parts(self, cam: Camera) -> List[Part]:
+        """Everything that is sorted together with the units each frame: props, plus the scenery that could overlap them."""
+        _, dyn, _, _, idyn = self._partition(cam)
+        return self.props + dyn + idyn
 
     def draw_background(self, surf: pygame.Surface, cam: Camera, ws: float, fine: bool = True):
         w, h = surf.get_size()
-        surf.blit(self.sky(w, h), (0, 0))
+        bg, _, islets_back, islets_front, _ = self._partition(cam)
+        surf.blit(self.sky(cam, w, h, fine), (0, 0))
+        self.clouds.draw(surf, cam, ws, fine)
+        islets_back.draw(surf, cam, ws)
+        self.body.draw(surf, cam, ws)
+        self._draw_glows(surf, cam, ws, fine)
         self._draw_ground(surf, cam, ws)
         self._draw_shadows(surf, cam, ws, fine)
         self._draw_flowers(surf, cam, ws)
-        self.decor.draw(surf, cam, ws)
+        bg.draw(surf, cam, ws)
+        islets_front.draw(surf, cam, ws)
+
+    def _draw_glows(self, surf, cam: Camera, ws: float, fine: bool = True):
+        """A soft cyan halo round every crystal that faces the camera."""
+        if self._glow_sprite is None:
+            n = 64
+            g = np.zeros((n, n, 3))
+            yy, xx = np.mgrid[0:n, 0:n]
+            r = np.hypot(xx - n / 2 + 0.5, yy - n / 2 + 0.5) / (n / 2)
+            f = np.clip(1.0 - r, 0.0, 1.0) ** 2.2
+            for k, c in enumerate(GLOW_RGB):
+                g[..., k] = f * c
+            self._glow_sprite = pygame.surfarray.make_surface(g.astype(np.uint8))
+            self._glow_cache = {}
+        W, H = surf.get_size()
+        for tip, nrm in self.island.glows:
+            v = cam.pos - tip
+            dist = float(np.linalg.norm(v))
+            facing = float(nrm @ v) / dist
+            if facing < 0.05:
+                continue
+            sx, sy, zf = cam.project(tip[None, :], ws)
+            if zf[0] < 1.0:
+                continue
+            size = int(1.5 * cam.focal / zf[0] * ws)
+            if size < 6 or not (-size < sx[0] < W + size and -size < sy[0] < H + size):
+                continue
+            size = min(max(8, (size // 6) * 6), 360)
+            key = (size, int(min(facing * 3, 1.0) * 4), fine)
+            spr = self._glow_cache.get(key)
+            if spr is None:
+                spr = (pygame.transform.smoothscale if fine else pygame.transform.scale)(self._glow_sprite, (size, size))
+                k = (0.3 + 0.7 * key[1] / 4) * 0.62
+                spr.fill((int(255 * k),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+                self._glow_cache[key] = spr
+            surf.blit(spr, (int(sx[0]) - size // 2, int(sy[0]) - size // 2), special_flags=pygame.BLEND_RGB_ADD)
 
     def _draw_ground(self, surf, cam: Camera, ws: float):
         g = self._ground
-        Q, C, ctr = g["q"], g["c"], g["centre"]
+        Q, C = g["q"], g["c"]
         corners = np.stack([Q[:, [0, 1]], Q[:, [2, 1]], Q[:, [2, 3]], Q[:, [0, 3]]], axis=1)      # (n, 4, 2)
         n = len(Q)
         P3 = np.concatenate([corners.reshape(-1, 2), np.zeros((n * 4, 1))], axis=1)
@@ -290,13 +381,10 @@ class World:
         sx, sy, zf = sx.reshape(n, 4), sy.reshape(n, 4), zf.reshape(n, 4)
         w, h = surf.get_size()
         vis = (zf.min(axis=1) > 0.5) & (sx.max(axis=1) > 0) & (sx.min(axis=1) < w) & (sy.max(axis=1) > 0) & (sy.min(axis=1) < h)
-        d = np.hypot(ctr[:, 0] - cam.pos[0], ctr[:, 1] - cam.pos[1])
-        fog = np.clip((d - 20.0) / 55.0, 0.0, 0.85)[:, None]
-        col = np.clip(grade_rgb(C) * (1 - fog) + np.array(HAZE) * fog, 0, 255).astype(np.uint8)
-        order = np.argsort(-d)                                          # far first (matters only for the huge outer cells)
+        col = np.clip(grade_rgb(C), 0, 255).astype(np.uint8)
         pts = np.rint(np.clip(np.nan_to_num(np.stack([sx, sy], axis=-1), nan=0.0, posinf=0.0, neginf=0.0), -1e6, 1e6)).astype(np.int32)
         draw = pygame.draw.polygon
-        for i in order[vis[order]].tolist():
+        for i in np.nonzero(vis)[0].tolist():
             draw(surf, col[i].tolist(), pts[i].tolist())
         edge = 0.07                                                      # a pale rim marks the edge of the lawn
         for (x0, y0, x1, y1) in ((-4, -4, 4, -4 + edge), (-4, 4 - edge, 4, 4), (-4, -4, -4 + edge, 4), (4 - edge, -4, 4, 4)):

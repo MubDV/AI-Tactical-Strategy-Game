@@ -36,11 +36,15 @@ def obj_override(names):
 
 
 class Mesh:
-    def __init__(self, V, F, C, D):
+    def __init__(self, V, F, C, D, E=None, B=None):
+        """E: faces that glow (drawn in their own colour, unlit). B: a draw-order bias in tiles (a face with bias b is painted as
+        if it were b tiles closer to the camera: used for things stuck on a big surface, so they are painted after it)."""
         self.V = np.asarray(V, dtype=np.float32).reshape(-1, 3)
         self.F = np.asarray(F, dtype=np.int32).reshape(-1, 4)
         self.C = np.asarray(C, dtype=np.float32).reshape(-1, 3)
         self.D = np.asarray(D, dtype=bool).reshape(-1)
+        self.E = np.zeros(len(self.F), dtype=bool) if E is None else np.asarray(E, dtype=bool).reshape(-1)
+        self.B = np.zeros(len(self.F), dtype=np.float32) if B is None else np.asarray(B, dtype=np.float32).reshape(-1)
         self.N = face_normals(self.V, self.F)
         self.top = float(self.V[:, 2].max()) if len(self.V) else 0.0
         self.radius = float(np.abs(self.V[:, :2]).max()) if len(self.V) else 0.0
@@ -79,16 +83,21 @@ class Builder:
         self.F: List[np.ndarray] = []
         self.C: List[np.ndarray] = []
         self.D: List[np.ndarray] = []
+        self.E: List[np.ndarray] = []
+        self.B: List[np.ndarray] = []
         self.n = 0
 
-    def add(self, V, F, color: Union[Color, Callable], double: bool = False, centre=None):
+    def add(self, V, F, color: Union[Color, Callable], double: bool = False, centre=None, emissive: bool = False, bias: float = 0.0):
         V = np.asarray(V, dtype=np.float64)
         Fa = np.array([tuple(f) + ((f[-1],) if len(f) == 3 else ()) for f in F], dtype=np.int64)
         p0, p1, p2 = V[Fa[:, 0]], V[Fa[:, 1]], V[Fa[:, 2]]
         nrm = np.cross(p1 - p0, p2 - p0)
         cen = V[Fa].mean(axis=1)
         if not double:
-            c = V.mean(axis=0) if centre is None else np.asarray(centre, dtype=np.float64)
+            if callable(centre):                                        # a point per face (e.g. the axis at the face's height)
+                c = np.asarray(centre(cen), dtype=np.float64)
+            else:
+                c = V.mean(axis=0) if centre is None else np.asarray(centre, dtype=np.float64)
             flip = (nrm * (cen - c)).sum(axis=1) < 0
             tri = Fa[:, 2] == Fa[:, 3]
             q = Fa[flip & ~tri]
@@ -115,11 +124,29 @@ class Builder:
         self.F.append(Fa + self.n)
         self.C.append(C)
         self.D.append(D)
+        self.E.append(np.full(len(Fa), bool(emissive)))
+        self.B.append(np.full(len(Fa), float(bias)))
+        self.n += len(V)
+        return self
+
+    def add_mesh(self, mesh: Mesh, yaw: float = 0.0, t=(0.0, 0.0, 0.0), s: float = 1.0, bias: float = 0.0, tint=None):
+        """Add a finished mesh as it is (its faces already point outwards), turned about z, scaled and moved."""
+        c, sn = math.cos(yaw), math.sin(yaw)
+        R = np.array([[c, -sn, 0.0], [sn, c, 0.0], [0.0, 0.0, 1.0]])
+        V = (mesh.V.astype(np.float64) * s) @ R.T + np.asarray(t, dtype=np.float64)
+        C = mesh.C.astype(np.float64) if tint is None else mesh.C.astype(np.float64) * np.asarray(tint)
+        self.V.append(V)
+        self.F.append(mesh.F.astype(np.int64) + self.n)
+        self.C.append(C)
+        self.D.append(mesh.D.copy())
+        self.E.append(mesh.E.copy())
+        self.B.append(mesh.B + bias)
         self.n += len(V)
         return self
 
     def mesh(self) -> Mesh:
-        return Mesh(np.vstack(self.V), np.vstack(self.F), np.vstack(self.C), np.concatenate(self.D))
+        return Mesh(np.vstack(self.V), np.vstack(self.F), np.vstack(self.C), np.concatenate(self.D), np.concatenate(self.E),
+                    np.concatenate(self.B))
 
 
 # ---------------------------------------------------------------- primitives (each returns vertices and faces)
@@ -312,6 +339,25 @@ def hill(variant: int = 0, rocky: bool = False) -> Mesh:
         return (c[0] * k, c[1] * k, c[2] * k)
 
     b.add(*ellipsoid_vf(0, 0, 0, 1.0, 0.8, 0.55, 9, 3, 0.10, variant, zmin=-0.1), col)
+    return b.mesh()
+
+
+@lru_cache(maxsize=None)
+def ruin_arch() -> Mesh:
+    """A weathered stone gateway with a broken pillar and rubble, capped with grass: the island's landmark."""
+    b = Builder()
+    stone, moss = (160, 154, 150), (112, 170, 70)
+    b.add(*box_vf(-0.85, 0, 0.0, 0.40, 0.40, 1.9), _jit(stone, 0.10, 1))
+    b.add(*box_vf(-0.85, 0, 0.0, 0.50, 0.50, 0.22), _jit(_scale(stone, 0.86), 0.08, 2))
+    b.add(*box_vf(0.85, 0, 0.0, 0.40, 0.40, 1.45), _jit(stone, 0.10, 3))
+    b.add(*box_vf(0.85, 0, 0.0, 0.50, 0.50, 0.22), _jit(_scale(stone, 0.86), 0.08, 4))
+    b.add(*box_vf(-0.25, 0, 1.9, 1.9, 0.42, 0.30), _jit(_scale(stone, 1.04), 0.08, 5))
+    b.add(*box_vf(-0.55, 0, 2.2, 1.1, 0.46, 0.08), _jit(moss, 0.10, 6))
+    b.add(*box_vf(-0.85, 0, 1.9, 0.44, 0.44, 0.06), _jit(moss, 0.10, 7))
+    b.add(*box_vf(0.85, 0, 1.45, 0.44, 0.44, 0.06), _jit(moss, 0.10, 8))
+    b.add(*box_vf(1.5, 0.25, 0.0, 0.42, 0.34, 0.30), _jit(stone, 0.12, 9), double=False)
+    b.add(*box_vf(0.2, 0.55, 0.0, 0.34, 0.30, 0.22), _jit(_scale(stone, 0.9), 0.12, 10))
+    b.add(*ellipsoid_vf(1.15, -0.5, 0.0, 0.22, 0.2, 0.14, 6, 2, 0.15, 3, zmin=0.0), _jit(stone, 0.12, 11))
     return b.mesh()
 
 

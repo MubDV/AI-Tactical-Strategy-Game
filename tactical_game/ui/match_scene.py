@@ -20,7 +20,7 @@ from . import projection as P
 from .controller import MatchController, Played, describe, result_text
 from .gamedata import NAMES, cell_of, position_of
 from .projection import grid_to_screen, screen_to_grid
-from .photo import PhotoMode, drag_deltas
+from .rig import DRAG_PIXELS, MOUSE_PITCH, MOUSE_YAW, WHEEL_STEP, CameraRig, drag_deltas
 from .result_pane import ResultPane
 from .view import Flash, FloatText, Ghost, Options, Slide, Strike, Trail, View
 
@@ -38,7 +38,7 @@ class MatchScene:
     native_shot = True                                              # F12 re-renders that picture at the screenshot size
 
     def __init__(self, app, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
-                 front_view: bool = False, controller: Optional[MatchController] = None):
+                 controller: Optional[MatchController] = None):
         self.app = app
         self.human_lineup, self.ai_lineup, self.seed, self.difficulty = human_lineup, ai_lineup, seed, difficulty
         self.ctl = controller or MatchController(human_lineup, ai_lineup, seed, difficulty)
@@ -46,10 +46,10 @@ class MatchScene:
         self.over_at: Optional[float] = None
         self._stall_shown: Optional[str] = None
         self.view = View()
-        self.photo = PhotoMode(front_view)                          # the camera rig: V swaps the views, C is photo mode (free camera)
-        self._drag = None                                           # (button, dragged?) while a photo-mode mouse drag is on
+        self.rig = CameraRig()                                      # the free camera: drag to pan, right-drag to orbit, wheel to zoom
+        self._drag = None                                           # the mouse press that may turn into a drag (or stay a click)
         self._cam_last = None
-        P.set_camera(self.photo.update(0.0))
+        P.set_camera(self.rig.update(0.0))
         self.view.say("Click one of your units.", 0.0)
 
     @property
@@ -59,76 +59,70 @@ class MatchScene:
     def close(self):
         self.ctl.close()
 
-    # ---------------------------------------------------------------- the camera (diamond view <-> front view, photo mode)
-    def toggle_view(self):
-        """V: diamond view <-> front view (the camera glides; in photo mode it glides between the same two views)."""
-        self.photo.leaving = False if self.photo.active else self.photo.leaving
-        self.photo.go_preset(not self.photo.at_front)
-        front = self.photo.at_front
-        self.view.say("Front view. Press V to go back to the diamond view." if front else "Diamond view.", self.app.now())
-
-    def toggle_photo(self):
-        """C / PHOTO MODE button: a free camera that orbits, tilts, zooms and pans while the game keeps running."""
-        now = self.app.now()
-        ph = self.photo
-        if ph.active and not ph.leaving:
-            ph.hud_hidden = False
-            ph.leave(ph.at_front)
-            self.view.say("Photo mode off.", now)
-        else:
-            ph.enter(P.CAM)
-            self.view.say("Photo mode: arrows orbit and tilt, +/- zoom, Shift+arrows pan, H hides the HUD.", now)
-
+    # ---------------------------------------------------------------- the camera
     def update_camera(self, now: float):
         """Moves the shared camera a little towards its target (called once per frame)."""
         dt = 0.0 if self._cam_last is None else max(0.0, min(0.1, now - self._cam_last))
         self._cam_last = now
-        if self.photo.active:
-            self._photo_keys(dt)
-        P.set_camera(self.photo.update(dt))
+        self._camera_keys(dt)
+        P.set_camera(self.rig.update(dt))
 
-    @property
-    def front_view(self) -> bool:
-        return self.photo.at_front
-
-    def _photo_keys(self, dt: float):
-        """Held keys move the free camera (arrows: orbit and tilt; Shift + arrows: pan; + and -: zoom)."""
+    def _camera_keys(self, dt: float):
+        """Held keys move the camera (arrows: orbit and tilt; Shift + arrows: pan; + and -: zoom)."""
         try:
             keys = pygame.key.get_pressed()
             shift = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
         except pygame.error:                                          # no display yet (headless tests)
             return
-        self.photo.held_keys(dt, keys, shift)
+        self.rig.held_keys(dt, keys, shift)
 
-    def photo_event(self, e) -> bool:
-        """Mouse for photo mode: wheel zooms, right-drag orbits and tilts, middle-drag pans. A right click without a drag
-        still clears the selection. Returns True when the event was used up."""
-        ph = self.photo
-        if not ph.active:
-            return False
+    def toggle_hud(self):
+        """H / HIDE HUD: a clean picture for screenshots and recording (the game keeps running underneath)."""
+        self.rig.toggle_hud(self.app.now())
+
+    def _ground_under(self, window_pos):
+        """The (x East, y North) ground point under a window position, or None (off the picture or above the horizon)."""
+        from .scaling import window_to_logical
+        lp = window_to_logical(window_pos[0], window_pos[1], self.app.viewport)
+        if lp is None:
+            return None
+        rc = P.CAM.inverse(*lp)
+        return None if rc is None else (rc[1] - K.BOARD_N / 2.0 + 0.5, K.BOARD_N / 2.0 - 0.5 - rc[0])
+
+    def camera_event(self, e) -> bool:
+        """The mouse and the camera. The wheel zooms; the left or middle button dragged pans (the ground follows the pointer);
+        the right button dragged orbits and tilts. A press that barely moves is an ordinary click (left: select or act, right:
+        cancel), played when the button comes up. Returns True when the event was used up."""
+        rig = self.rig
         if e.type == pygame.MOUSEWHEEL:
-            ph.zoom(1.14 ** e.y)
+            rig.zoom(WHEEL_STEP ** e.y)
             return True
-        if e.type == pygame.MOUSEBUTTONDOWN and e.button in (2, 3):
-            self._drag = [e.button, False, 0.0]
+        if e.type == pygame.MOUSEBUTTONDOWN and e.button in (1, 2, 3):
+            self._drag = {"button": e.button, "moved": False, "dist": 0.0, "at": self.app.mouse_logical}
             return True
-        if e.type == pygame.MOUSEMOTION and self._drag is not None:
+        d = self._drag
+        if e.type == pygame.MOUSEMOTION and d is not None:
             dx, dy = drag_deltas(e.rel[0], e.rel[1], self.app.viewport.scale)
-            self._drag[2] += abs(dx) + abs(dy)
-            if self._drag[2] > 3.0:
-                self._drag[1] = True
-            if self._drag[1]:
-                if self._drag[0] == 3:
-                    ph.orbit(dyaw=-dx * 0.0085, dpitch=dy * 0.006)
+            d["dist"] += abs(dx) + abs(dy)
+            if d["dist"] > DRAG_PIXELS:
+                d["moved"] = True
+            if d["moved"]:
+                if d["button"] == 3:
+                    rig.orbit(dyaw=-dx * MOUSE_YAW, dpitch=dy * MOUSE_PITCH)
                 else:
-                    k = 1.0 / (26.0 * ph.cur[2])
-                    ph.pan_screen(-dx * k, dy * k)
+                    before = self._ground_under((e.pos[0] - e.rel[0], e.pos[1] - e.rel[1]))
+                    after = self._ground_under(e.pos)
+                    if before is not None and after is not None:
+                        rig.pan_world(before[0] - after[0], before[1] - after[1])
+                rig.snap()
             return False
-        if e.type == pygame.MOUSEBUTTONUP and e.button in (2, 3) and self._drag is not None and self._drag[0] == e.button:
-            dragged = self._drag[1]
+        if e.type == pygame.MOUSEBUTTONUP and d is not None and d["button"] == e.button:
             self._drag = None
-            if e.button == 3 and not dragged:
-                self.handle_right_click()
+            if not d["moved"]:
+                if e.button == 1 and d["at"] is not None:
+                    self.handle_click(*d["at"])
+                elif e.button == 3:
+                    self.handle_right_click()
             return True
         return False
 
@@ -293,8 +287,8 @@ class MatchScene:
             if b.rect.collidepoint(pt) and b.enabled:
                 if b.key == "restart":
                     self.restart()
-                elif b.key == "photo":
-                    self.toggle_photo()
+                elif b.key == "hud":
+                    self.toggle_hud()
                 elif b.key == "airstrike":
                     self.aim_airstrike()
                 elif b.key == "pass":
@@ -339,15 +333,11 @@ class MatchScene:
             return False
         if e.key == pygame.K_r:
             self.restart()
-        elif e.key == pygame.K_v:
-            self.toggle_view()
-        elif e.key == pygame.K_c:
-            self.toggle_photo()
-        elif self.photo.active and e.key == pygame.K_h:
-            self.photo.toggle_hud(self.app.now())
-        elif self.photo.active and e.key in (pygame.K_0, pygame.K_KP0, pygame.K_BACKSPACE):
-            self.photo.leaving = False
-            self.photo.reset()
+        elif e.key == pygame.K_h:
+            self.toggle_hud()
+        elif e.key in (pygame.K_0, pygame.K_KP0, pygame.K_BACKSPACE, pygame.K_HOME):
+            self.rig.reset()
+            self.view.say("View reset.", self.app.now())
         elif e.key == pygame.K_a:
             self.aim_airstrike()
         elif e.key == pygame.K_p:
@@ -411,13 +401,12 @@ class MatchScene:
         self.update_camera(now)
         self.view.prune(now)
         self.update(now)
-        app.hud.photo = self.photo.active and not self.photo.leaving
-        app.hud.can_photo = True
+        app.hud.hud_hidden = self.rig.hud_hidden
         self.view.hover = self.hover_cell()
         app.renderer.draw(dst, self.state, self.view, now)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
-        if self.photo.active and self.photo.hud_hidden:                 # clean picture for recording
-            app.hud.hidden_note(dst, now - self.photo.hud_hidden_at)
+        if self.rig.hud_hidden:                                          # clean picture for recording
+            app.hud.hidden_note(dst, now - self.rig.hud_hidden_at)
             return
         app.hud.draw(dst, self.state, self.view, mouse, now, app.mouse_down)
         if self.ctl.over and self._result_visible(now):

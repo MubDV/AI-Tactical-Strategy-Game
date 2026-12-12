@@ -44,8 +44,7 @@ def parse_lineup(text: str) -> tuple:
 class App:
     """The window, the main loop and the scenes (lineup -> match). Scenes draw into `self.logical`."""
 
-    def __init__(self, scale: int = 2, human: Optional[str] = None, ai: Optional[str] = None, seed: int = 0,
-                 front_view: bool = False):
+    def __init__(self, scale: int = 2, human: Optional[str] = None, ai: Optional[str] = None, seed: int = 0):
         human_lineup = parse_lineup(human) if human else None       # bad letters fail before a window opens
         ai_lineup = parse_lineup(ai or "TCM") if human else None
         pygame.init()
@@ -77,7 +76,7 @@ class App:
         self.t0 = time.perf_counter()
         self.scene = None
         if human_lineup:
-            self.start_match(human_lineup, ai_lineup, seed, front_view=front_view)
+            self.start_match(human_lineup, ai_lineup, seed)
         else:
             self.change_scene(LineupScene(self))
 
@@ -88,9 +87,8 @@ class App:
             old.close()                                   # stops a running AI search
         self.scene = scene
 
-    def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard",
-                    front_view: bool = False):
-        self.change_scene(MatchScene(self, human_lineup, ai_lineup, seed, difficulty, front_view))
+    def start_match(self, human_lineup: tuple, ai_lineup: tuple, seed: int = 0, difficulty: str = "hard"):
+        self.change_scene(MatchScene(self, human_lineup, ai_lineup, seed, difficulty))
 
     # ---------------------------------------------------------------- time and mapping
     def now(self) -> float:
@@ -114,29 +112,24 @@ class App:
         self.scene.handle_click(lx, ly)
 
     def handle_event(self, e):
-        photo_event = getattr(self.scene, "photo_event", None)
-        if photo_event is not None and e.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
-            if e.type == pygame.MOUSEMOTION:
-                self.mouse_logical = window_to_logical(*e.pos, self.viewport)
-            if photo_event(e):
+        if e.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self.mouse_logical = window_to_logical(*e.pos, self.viewport)
+            if e.type != pygame.MOUSEMOTION and e.button == 1:
+                self.mouse_down = e.type == pygame.MOUSEBUTTONDOWN
+        camera_event = getattr(self.scene, "camera_event", None)
+        if camera_event is not None and e.type in (pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+            if camera_event(e):
                 return
         if e.type == pygame.QUIT:
             self.running = False
         elif e.type == pygame.VIDEORESIZE:
             self.window = pygame.display.get_surface()
             self.update_viewport()
-        elif e.type == pygame.MOUSEMOTION:
-            self.mouse_logical = window_to_logical(*e.pos, self.viewport)
         elif e.type == pygame.MOUSEBUTTONDOWN:
-            self.mouse_logical = window_to_logical(*e.pos, self.viewport)
-            if e.button == 1:
-                self.mouse_down = True
-                if self.mouse_logical is not None:
-                    self.scene.handle_click(*self.mouse_logical)
+            if e.button == 1 and self.mouse_logical is not None:
+                self.scene.handle_click(*self.mouse_logical)
             elif e.button == 3:
                 self.scene.handle_right_click()
-        elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
-            self.mouse_down = False
         elif e.type == pygame.KEYDOWN:
             if self.scene.handle_key(e):
                 return
@@ -182,7 +175,7 @@ class App:
         except (OSError, pygame.error) as err:
             msg, kind = f"Could not save the screenshot: {err}", "warn"
         view = getattr(self.scene, "view", None)
-        if view is not None and not getattr(getattr(self.scene, "photo", None), "hud_hidden", False):
+        if view is not None and not getattr(getattr(self.scene, "rig", None), "hud_hidden", False):
             view.say(msg, now, kind)
         print(msg, flush=True)
         return path if kind == "info" else None
@@ -271,7 +264,6 @@ def main(argv=None):
     ap.add_argument("--ai", default="TCM", help="AI lineup when --human is given (default TCM)")
     ap.add_argument("--seed", type=int, default=0, help="match seed when --human is given (default 0)")
     ap.add_argument("--scale", type=int, default=2, help="initial window scale (default 2 = 1280x720)")
-    ap.add_argument("--view", choices=("diamond", "front"), default="diamond", help="start in the diamond view (default) or the front view")
     ap.add_argument("--debug", action="store_true",
                     help="validate every state change in the rules (DEBUG_VALIDATE), print frame times and the AI timing line")
     ap.add_argument("--ply-limit", type=int, metavar="N", help="end the match after N actions instead of 200 (to test the ply-limit ending)")
@@ -285,7 +277,7 @@ def main(argv=None):
     if args.debug:
         state_mod.DEBUG_VALIDATE = True
     try:
-        app = App(args.scale, args.human, args.ai, args.seed, args.view == "front")
+        app = App(args.scale, args.human, args.ai, args.seed)
     except ValueError as err:
         print("error:", err, file=sys.stderr)
         return 2

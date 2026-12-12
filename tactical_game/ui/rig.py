@@ -1,20 +1,18 @@
-"""The camera rig and photo mode: a free camera for looking at the match from any side (and for recording a trailer).
+"""The camera rig: one free camera that is always on, for playing and for recording a trailer.
 
-The rig always runs: the camera glides smoothly towards a target (yaw, pitch, zoom, pan). `V` switches the target between
-the diamond view and the front view. In photo mode (`active`) the keys and the mouse move the target as well, and the HUD
-can be hidden; the game keeps running and the board stays clickable because picking uses the camera's exact inverse.
+The camera glides smoothly towards a target (yaw, pitch, zoom, pan). The keys and the mouse move the target: drag to pan,
+right-drag to orbit and tilt, the wheel to zoom, the arrow keys to orbit and tilt, Shift + arrows to pan, + and - to zoom,
+0 to come back to the start view. The HUD can be hidden (H) for a clean picture. The board stays clickable at every angle
+because picking uses the camera's exact inverse.
 """
 from __future__ import annotations
 
 import math
 from typing import Tuple
 
-from . import constants as K
-from .camera import (HALF, PITCH_FRONT, PITCH_ISO, PITCH_MAX_DEG, PITCH_MIN_DEG, YAW_FRONT, YAW_ISO, ZOOM_FRONT, ZOOM_MAX,
-                     ZOOM_MIN, Camera)
+from .camera import PITCH_ISO, PITCH_MAX_DEG, PITCH_MIN_DEG, YAW_ISO, ZOOM_MAX, ZOOM_MIN, ZOOM_START, Camera
 
-DIAMOND = (YAW_ISO, PITCH_ISO, 1.0)
-FRONT = (YAW_FRONT, PITCH_FRONT, ZOOM_FRONT)
+START = (YAW_ISO, PITCH_ISO, ZOOM_START)
 TAU = math.tau
 
 YAW_SPEED = 1.3                     # radians per second while a key is held
@@ -22,9 +20,9 @@ PITCH_SPEED = 0.9
 ZOOM_SPEED = 1.7                    # zoom changes by e^(1.7) per second
 PAN_SPEED = 4.5                     # tiles per second at zoom 1
 SMOOTH = 9.0                        # how quickly the camera follows its target (per second)
-PAN_LIMIT = HALF + 3.0
+PAN_LIMIT = 9.0                     # how far the look-at point may leave the middle of the island
 MOUSE_YAW, MOUSE_PITCH = 0.0085, 0.006       # radians per logical pixel dragged
-MOUSE_PAN = 1.0 / 26.0                       # tiles per logical pixel at zoom 1
+DRAG_PIXELS = 4.0                            # a press that moves less than this is a click, not a drag
 WHEEL_STEP = 1.14
 
 
@@ -37,36 +35,14 @@ def _near(angle: float, ref: float) -> float:
     return angle + TAU * round((ref - angle) / TAU)
 
 
-class PhotoMode:
-    def __init__(self, front: bool = False):
-        self.active = False
-        self.leaving = False
+class CameraRig:
+    def __init__(self):
         self.hud_hidden = False
         self.hud_hidden_at = 0.0
         # target and current camera: yaw, pitch (radians), zoom, pan x (East), pan y (North) in tiles
-        self.tgt = [*(FRONT if front else DIAMOND), 0.0, 0.0]
+        self.tgt = [*START, 0.0, 0.0]
         self.cur = list(self.tgt)
         self.settled = True
-
-    # ---------------------------------------------------------------- start / stop
-    def enter(self, cam: Camera):
-        self.cur = [cam.yaw, cam.pitch, cam.zoom, cam.pan[0], cam.pan[1]]
-        self.tgt = list(self.cur)
-        self.active, self.leaving = True, False
-
-    def leave(self, front: bool):
-        """Glide back to a normal view; `active` turns off when the camera has arrived."""
-        self.go_preset(front)
-        self.leaving = True
-
-    def go_preset(self, front: bool):
-        yaw, pitch, zoom = FRONT if front else DIAMOND
-        self.tgt = [_near(yaw, self.cur[0]), pitch, zoom, 0.0, 0.0]
-
-    @property
-    def at_front(self) -> bool:
-        """Whether the nearest of the two presets is the front view."""
-        return self.tgt[1] > (PITCH_ISO + PITCH_FRONT) / 2
 
     # ---------------------------------------------------------------- input
     def orbit(self, dyaw: float = 0.0, dpitch: float = 0.0):
@@ -83,8 +59,18 @@ class PhotoMode:
         self.tgt[3] = _clamp(self.tgt[3] + right * c - away * s, -PAN_LIMIT, PAN_LIMIT)       # screen right = (cos, sin) in (East, North)
         self.tgt[4] = _clamp(self.tgt[4] + right * s + away * c, -PAN_LIMIT, PAN_LIMIT)       # screen away  = (-sin, cos)
 
+    def pan_world(self, dx: float, dy: float):
+        """Move the look-at point by (dx East, dy North) tiles."""
+        self.tgt[3] = _clamp(self.tgt[3] + dx, -PAN_LIMIT, PAN_LIMIT)
+        self.tgt[4] = _clamp(self.tgt[4] + dy, -PAN_LIMIT, PAN_LIMIT)
+
+    def snap(self):
+        """Let the camera jump to its target (used while dragging, so the picture follows the mouse exactly)."""
+        self.cur = list(self.tgt)
+
     def reset(self):
-        self.go_preset(self.at_front)
+        yaw, pitch, zoom = START
+        self.tgt = [_near(yaw, self.cur[0]), pitch, zoom, 0.0, 0.0]
 
     def held_keys(self, dt: float, k, shift: bool):
         """Keys that are held down (`k` is pygame.key.get_pressed()); called once per frame."""
@@ -119,9 +105,6 @@ class PhotoMode:
             else:
                 self.cur[i] = self.tgt[i]
         yaw, pitch, zoom, px, py = self.cur
-        if self.leaving and not moving:
-            self.active = False
-            self.leaving = False
         self.settled = not moving
         cam = Camera(yaw, pitch, zoom, (px, py))
         cam.still = not moving

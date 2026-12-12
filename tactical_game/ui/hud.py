@@ -38,8 +38,7 @@ def hp_color(frac: float):
 class Hud:
     def __init__(self, art: Art):
         self.art = art
-        self.photo = False                                       # set by the match scene: photo mode (free camera) is on
-        self.can_photo = True
+        self.hud_hidden = False                                  # set by the match scene: the HUD is hidden for a clean picture
         self._panels = {}
         self.mini = {
             Terrain.OPEN: pygame.transform.scale(T.make_ground_tile("grass", 0, 2), (30, 15)),
@@ -343,7 +342,7 @@ class Hud:
             defs.append(("airstrike", "CANCEL AIM" if view.mode == "airstrike" else "AIRSTRIKE", "A", mine))
         if view.pass_only:
             defs.append(("pass", "PASS", "P", mine))
-        defs.append(("photo", "EXIT PHOTO" if self.photo else "PHOTO MODE", "C", self.can_photo))
+        defs.append(("hud", "HIDE HUD", "H", True))
         defs.append(("restart", "RESTART", "R", True))
         bw, gap = 100, 10
         total = len(defs) * bw + (len(defs) - 1) * gap
@@ -369,7 +368,7 @@ class Hud:
                 self.text(dst, b.hotkey, r.right - 7, r.centery - 3, (110, 128, 176), anchor="midtop")
 
     def hidden_note(self, dst, age: float):
-        """With the HUD hidden in photo mode: a short reminder that fades away, so a recording stays clean."""
+        """With the HUD hidden: a short reminder that fades away, so a recording stays clean."""
         if age < 3.0:
             s = font.render("H shows the HUD again", (200, 214, 255), 1, (0, 0, 0))
             s.set_alpha(int(255 * (1.0 - max(0.0, age - 2.0))))
@@ -377,12 +376,8 @@ class Hud:
 
     def hint_line(self, dst):
         dim = (232, 240, 255)
-        if self.photo:
-            self.text(dst, "ARROWS orbit + tilt    SHIFT+ARROWS pan    + / - or WHEEL zoom    RIGHT-DRAG orbit    MIDDLE-DRAG pan", 320, 336, dim, anchor="midtop", shadow=True)
-            self.text(dst, "V diamond / front    0 reset    H hide HUD    F12 screenshot    C leave photo mode", 320, 347, dim, anchor="midtop", shadow=True)
-            return
-        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike", 320, 336, dim, anchor="midtop", shadow=True)
-        self.text(dst, "R reset    V change view    C photo mode    I pixel scaling    F11 fullscreen    F1 debug", 320, 347, dim, anchor="midtop", shadow=True)
+        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike    R restart", 320, 336, dim, anchor="midtop", shadow=True)
+        self.text(dst, "DRAG pan    RIGHT-DRAG orbit    WHEEL zoom    H hide HUD    0 reset view    F12 photo    F11 fullscreen", 320, 347, dim, anchor="midtop", shadow=True)
 
     def debug_overlay(self, dst, lines):
         w = max(font.text_width(l) for l in lines) + 8

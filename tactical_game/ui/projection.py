@@ -2,17 +2,17 @@
 
 A board cell (row, col) sits at x = col - 3.5 (East), y = 3.5 - row (North) in tiles. The shared camera `CAM` is a real
 3D perspective camera; picking intersects the ray under the mouse with the ground plane, so it is exact at every
-camera setting (the diamond view, the front view and everything photo mode can reach).
+camera setting (every angle, zoom and pan the free camera can reach).
 """
 from __future__ import annotations
 
 import math
 from typing import Optional, Tuple
 
-from .camera import Camera, diamond_camera
+from .camera import Camera, default_camera
 from .constants import BOARD_N
 
-CAM: Camera = diamond_camera()
+CAM: Camera = default_camera()
 
 
 def set_camera(cam: Camera) -> Camera:

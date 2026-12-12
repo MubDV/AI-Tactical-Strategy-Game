@@ -15,7 +15,7 @@ TW, TH = 48, 24          # size of the small ground-tile picture used on the HUD
 # board centre sits on the 640x360 screen (between the side panels and above the message line).
 CAM_DIST = 26.0
 CAM_PX_PER_TILE = 34.0
-CAM_CX, CAM_CY = 320.0, 152.0
+CAM_CX, CAM_CY = 320.0, 122.0
 VIEW_SECONDS = 0.95      # about how long the change-view glide takes
 
 # Layout rectangles (x, y, w, h) from Section 7.3.

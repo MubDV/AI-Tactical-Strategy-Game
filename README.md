@@ -1,7 +1,7 @@
 # Ground Zero
 
 An AI tactical strategy game. A human plays against an AI on an 8x8
-board in a low-poly 3D meadow: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
+board on a low-poly floating island: three units each, capture the enemy base or score 10 points. The AI uses minimax with alpha-beta pruning
 and explains its choices on screen. Every model is built by code, so there are no asset files to install.
 
 | Part | Read | Code |
@@ -20,13 +20,12 @@ and shows a `RuleViolation` as a message. Everything follows Section 7 of the Te
 pip install -r requirements.txt      # pygame, numpy and pytest
 python -m tactical_game              # opens a 1280x720 window on the lineup screen
 python -m tactical_game --human TSC --ai BMT --seed 7     # skip the lineup screen
-python -m tactical_game --view front                 # start in the front view
 python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
 play.bat                             # Windows: double-click (or run it) to start the game
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 292 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 304 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 ### One-file app (no Python needed)
@@ -53,8 +52,11 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | Right-click, Esc, or click empty ground | Clear the selection (or leave the airstrike aim) |
 | R | Reset the position |
 | I | Toggle integer scaling (sharp pixels) or fill-the-window scaling |
-| V | Change view: the camera glides from the diamond view up to a steep front view (and back) |
-| C or the PHOTO MODE button | Photo mode (free camera, see below). The game keeps running and you can keep playing |
+| Drag (left or middle mouse) | Pan: the ground follows the pointer. A click that does not move still selects / acts |
+| Right-drag, or the arrow keys | Orbit and tilt the camera |
+| Mouse wheel, or + / - | Zoom |
+| H, or the HIDE HUD button | Hide / show the HUD (a clean picture for recording) |
+| 0, Backspace or Home | Back to the starting view |
 | F12 | Save the current picture to `screenshots/` (1920x1080) |
 | F11 / F1 | Fullscreen / debug overlay (fps, mouse, cell) |
 
@@ -88,13 +90,15 @@ tactical_game/
     look.py            finishing touches: colour grade, soft shadows, vignette, bloom, clouds, drifting pollen
     objmodel.py        loads OBJ models (colourless, named materials) from ui/assets/models, with the code-built models as fallback
     camera.py          the 3D perspective camera (yaw, pitch, zoom, pan) with an exact ground-plane inverse for picking
-    photo.py           the camera rig: smooth glide between the two views, and photo mode (free camera)
+    rig.py             the always-on free camera: drag to pan, right-drag to orbit, wheel to zoom, hide the HUD, smooth glide
+    island.py          the floating island: outline, layered earth, crystals, roots, small islets, drifting rocks
+    sky.py             the sky (worked out per pixel from the view direction) and the soft clouds under and around the island
     projection.py      grid <-> screen, picking and painter order through the current camera
     scaling.py         letterbox viewport and window <-> logical mouse mapping
     gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
     models.py          the low-poly 3D models: pines, trees, bushes, boulders, cabins with flags, the five units
     scene3d.py         the small software 3D renderer: lighting, back-face culling, depth sorting, polygon fill
-    world.py           the meadow: checkered lawn, props on the board, scenery around it, sky, hills, shadows, flowers
+    world.py           the island scene: checkered lawn, props on the board, scenery and islets, sky, shadows, flowers, draw layers
     art.py             HUD highlight swatches and the unit icons (rendered from the 3D models)
     art_terrain.py     48x24 terrain swatches for the HUD legend and the plain menu backdrop
     font.py            built-in 5x7 pixel font (no font file, no licence)
@@ -135,28 +139,32 @@ Everything is built by code (see `ASSETS.md` for the list with source and licenc
 as OBJ files: `ui/assets/models/README.md` says how to name them and which material names to use. Each file replaces the code-built model of the
 same name; delete it and the code-built one comes back.
 
-## The two views
+## The camera
 
-The default is the diamond view. Press **V** and the camera glides up and round into the front view: North is up, East is right.
-The models are the same in both; only the camera moves. Clicking works at every moment because picking intersects the mouse ray
-with the ground, which is exact for any camera.
-
-Knobs (all in `ui/constants.py`): `CAM_DIST`, `CAM_PX_PER_TILE`, `CAM_CX` / `CAM_CY` (where the board sits), `WORLD_SCALE` (the 3D
-picture is drawn at least this many times the HUD size; the window size raises it up to 3) and `VIEW_SECONDS`. The two presets are at the top of `ui/photo.py`.
-
-## Photo mode
-
-Press **C** (or the PHOTO MODE button) for a free camera. The match keeps running, the AI keeps thinking, and you can still click
-tiles and units, because picking uses the free camera's exact inverse. Press **C** again to glide back to the nearest of the two views.
+The camera is always free (there is no separate photo mode). **Drag** with the left or middle mouse button to pan: the ground follows the
+pointer exactly. **Right-drag** orbits and tilts, the **wheel** zooms, and **0** (or Backspace / Home) glides back to the starting view.
+A click that does not move still selects and acts (it fires when you let go), and a right click without a drag still clears the selection.
+Clicking works at every moment because picking intersects the mouse ray with the ground, which is exact for any camera. The match keeps
+running and the AI keeps thinking while you move the camera.
 
 | Control | What it does |
 |---|---|
-| Arrow keys, or right-mouse drag | Orbit (left / right) and tilt (up / down) |
-| Shift + arrows, or middle-mouse drag | Pan |
-| + / - / Page Up / Page Down, or the mouse wheel | Zoom |
-| V | Glide between the diamond view and the front view |
-| 0 or Backspace | Reset to the nearest of the two views |
-| H | Hide / show the HUD (a clean picture for recording) |
+| Left / middle drag, or Shift + arrows | Pan |
+| Right-drag, or the arrow keys | Orbit (left / right) and tilt (up / down) |
+| Mouse wheel, + / - / Page Up / Page Down | Zoom |
+| H, or the HIDE HUD button | Hide / show the HUD (a clean picture for recording; the unit bars stay) |
+| 0, Backspace or Home | Reset the view |
 | F12 | Save a 1920x1080 picture to `screenshots/` |
 
-A right click without a drag still clears the selection. Limits and speeds are at the top of `ui/photo.py`.
+Knobs (all in `ui/constants.py`): `CAM_DIST`, `CAM_PX_PER_TILE`, `CAM_CX` / `CAM_CY` (where the board sits), `WORLD_SCALE` (the 3D picture is drawn at
+least this many times the HUD size; the window size raises it up to 3). The starting zoom, the pitch and zoom limits are in `ui/camera.py`;
+the speeds and the drag threshold are at the top of `ui/rig.py`.
+
+## The island
+
+The board sits on a small floating island: a flat top with a ring of pines, boulders with grass caps and a stone gateway round the lawn, then
+layered earth (grass lip, topsoil, brown strata, grey rock) tapering to a rocky point, with glowing crystals, hanging roots, stones set in the
+cliff, small islets and loose rocks drifting around it, over a sea of clouds. Everything is generated from fixed seeds in `ui/island.py`, so it
+looks the same every run. You can orbit all the way round and down to the underside; the sky follows the view direction (`ui/sky.py`).
+For speed, scenery that cannot overlap a unit on the screen is painted once into a cached background; only the pieces that could are sorted
+together with the units each frame (`World._partition`).

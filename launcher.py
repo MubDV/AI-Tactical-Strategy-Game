@@ -1,7 +1,7 @@
 """One-click launcher: run this file (Run button, double-click, or `python launcher.py`).
 
 It works from any folder, installs missing packages on request, passes options through to the game
-(for example `python launcher.py --view front`) and keeps the window open if something goes wrong.
+(for example `python launcher.py --human TSB`) and keeps the window open if something goes wrong.
 """
 import os
 import subprocess

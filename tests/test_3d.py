@@ -12,7 +12,7 @@ import pytest
 from tactical_game.domain import Side, UnitType
 from tactical_game.ui import constants as K
 from tactical_game.ui import models as M
-from tactical_game.ui.camera import Camera, diamond_camera
+from tactical_game.ui.camera import Camera, default_camera
 from tactical_game.ui.scene3d import Batch, place, unit_parts
 from tactical_game.ui.world import World, cell_xy
 
@@ -89,10 +89,10 @@ def test_bomber_hovers_and_has_spinning_rotors():
 def test_the_world_has_props_on_every_wall_cover_and_base_cell():
     w = World()
     assert len(w.props) > 40
-    assert len(w.decor.parts) > 60
+    assert len(w.decor) > 40
     assert all(p.V.shape[1] == 3 for p in w.props)
     # props and shadows are on the board; scenery stays outside the 8x8 lawn
-    for p in w.decor.parts[:60]:
+    for p in w.decor[:60]:
         if p.center[2] > 0:
             assert abs(p.center[0]) > 4.0 or abs(p.center[1]) > 4.0
 
@@ -107,7 +107,7 @@ def test_background_draws_from_every_side_without_errors():
 
 
 def test_cell_xy_matches_the_camera_ground_mapping():
-    cam = diamond_camera()
+    cam = default_camera()
     for (r, c) in ((0, 0), (3, 5), (7, 7)):
         x, y = cell_xy(r, c)
         sx, sy, _ = cam.project(np.array([[x, y, 0.0]]))

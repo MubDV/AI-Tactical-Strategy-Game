@@ -4,6 +4,8 @@ import os
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+import math
+
 import pygame
 import pytest
 
@@ -95,6 +97,7 @@ def test_right_click_and_escape_cancel_selection(app):
     assert app.scene.view.selected is None
     click_cell(app, (3, 1))
     app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=(5, 5)))
+    app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=3, pos=(5, 5)))
     assert app.scene.view.selected is None
 
 
@@ -114,6 +117,7 @@ def test_window_resize_keeps_clicks_on_the_right_cell(app):
     wx, wy = lx * vp.scale + vp.x, ly * vp.scale + vp.y
     app.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(wx, wy), rel=(0, 0), buttons=(0, 0, 0)))
     app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(wx, wy)))
+    app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(wx, wy)))
     assert app.scene.view.selected == "H1"
 
 
@@ -209,7 +213,7 @@ def test_right_click_removes_the_last_pick(lineup_app):
     assert lineup_app.scene.picks == [UnitType.TANK]
 
 
-# ---------------------------------------------------------------- the view change (diamond <-> front)
+# ---------------------------------------------------------------- the free camera in play
 def run_frames(app, seconds, start=1.0):
     n = int(seconds * 60) + 2
     for i in range(n):
@@ -217,36 +221,9 @@ def run_frames(app, seconds, start=1.0):
     return start + n / 60
 
 
-def test_photo_button_exists_and_the_v_key_toggles_the_target(app):
-    assert any(b.key == "photo" for b in app.hud.buttons(app.scene.state, app.scene.view))
-    assert not app.scene.photo.at_front
-    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, mod=0, unicode="v"))
-    assert app.scene.photo.at_front
-    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, mod=0, unicode="v"))
-    assert not app.scene.photo.at_front
-
-
-def test_the_camera_glides_to_the_front_view_and_back(app):
-    from tactical_game.ui import projection
-    app.draw_frame(1.0)
-    app.scene.toggle_view()
-    seen = set()
-    t = 1.0
-    for i in range(int(K.VIEW_SECONDS * 60) + 60):
-        t += 1 / 60
-        app.draw_frame(t)
-        seen.add(round(projection.CAM.pitch, 2))
-    assert projection.CAM.is_front and len(seen) > 10                     # it passed through many in-between angles
-    app.scene.toggle_view()
-    for i in range(int(K.VIEW_SECONDS * 60) + 60):
-        t += 1 / 60
-        app.draw_frame(t)
-    assert not projection.CAM.is_front
-
-
-def test_clicks_pick_the_right_cell_in_the_front_view(app):
-    app.scene.toggle_view()
-    run_frames(app, 2.5)
+def test_clicks_pick_the_right_cell_from_another_angle(app):
+    app.scene.rig.tgt = [math.radians(300), math.radians(55), 1.1, 0.0, 0.0]
+    run_frames(app, 3.0)
     cx, cy = grid_to_screen(3, 1)
     app.handle_click(cx, cy)
     assert app.scene.view.selected == "H1"
@@ -264,8 +241,8 @@ def test_a_unit_can_be_clicked_on_its_body_not_only_its_feet(app):
     assert app.scene.view.selected == "H1"
 
 
-def test_front_view_draws_every_kind_of_thing_without_errors(app):
-    app.scene.toggle_view()
+def test_an_orbited_camera_draws_every_kind_of_thing_without_errors(app):
+    app.scene.rig.tgt = [math.radians(210), math.radians(30), 1.0, 0.0, 0.0]
     t = run_frames(app, 2.0)
     app.scene.select("H1")
     for i in range(10):
@@ -276,9 +253,9 @@ def test_front_view_draws_every_kind_of_thing_without_errors(app):
     assert app.logical.get_size() == (K.LOGICAL_W, K.LOGICAL_H)
 
 
-def test_front_view_screenshot_flag_writes_a_png(tmp_path):
+def test_screenshot_flag_writes_a_png(tmp_path):
     from tactical_game.ui.app import main
-    out = tmp_path / "front.png"
-    assert main(["--view", "front", "--screenshot", str(out)]) == 0
+    out = tmp_path / "shot.png"
+    assert main(["--human", "TSB", "--screenshot", str(out)]) == 0
     assert out.exists() and out.stat().st_size > 1000
     pygame.quit()

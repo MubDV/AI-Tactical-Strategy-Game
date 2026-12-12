@@ -6,12 +6,11 @@ import random
 import pytest
 
 from tactical_game.ui import constants as K
-from tactical_game.ui.camera import (HALF, NEAR, PITCH_FRONT, PITCH_ISO, YAW_FRONT, YAW_ISO, ZOOM_FRONT, Camera, diamond_camera,
-                                     front_camera)
+from tactical_game.ui.camera import HALF, NEAR, PITCH_ISO, YAW_ISO, Camera, default_camera
 
 CAMS = {
-    "diamond": diamond_camera(),
-    "front": front_camera(),
+    "start": default_camera(),
+    "from_the_north": Camera(0.0, math.radians(61), 1.14),
     "low": Camera(math.radians(200), math.radians(15), 1.3, (0.5, -0.5)),
     "high": Camera(math.radians(-70), math.radians(85), 2.0, (-1.0, 1.0)),
 }
@@ -36,8 +35,8 @@ def test_points_near_a_cell_centre_stay_in_that_cell(name):
             assert (round(row), round(col)) == (r, c)
 
 
-def test_the_diamond_view_looks_like_the_old_diamond():
-    cam = diamond_camera()
+def test_the_start_view_looks_from_the_south_east():
+    cam = default_camera()
     cx, cy = cam.ground(4, 4)
     n, e, s, w = cam.ground(3, 4), cam.ground(4, 5), cam.ground(5, 4), cam.ground(4, 3)
     assert n[0] > cx and n[1] < cy          # North: up-right
@@ -46,8 +45,8 @@ def test_the_diamond_view_looks_like_the_old_diamond():
     assert w[0] < cx and w[1] < cy          # West: up-left
 
 
-def test_the_front_view_has_north_at_the_top_and_east_on_the_right():
-    cam = front_camera()
+def test_looking_from_the_south_puts_north_at_the_top_and_east_on_the_right():
+    cam = Camera(0.0, math.radians(61), 1.14)
     cx, cy = cam.ground(4, 4)
     assert cam.ground(3, 4)[1] < cy and cam.ground(5, 4)[1] > cy
     assert cam.ground(4, 5)[0] > cx and cam.ground(4, 3)[0] < cx
@@ -72,7 +71,7 @@ def test_a_model_keeps_its_shape_when_the_camera_pans():
 
 
 def test_height_is_up_on_screen():
-    cam = diamond_camera()
+    cam = default_camera()
     assert cam.ground(3, 3, 1.0)[1] < cam.ground(3, 3, 0.0)[1]
     assert cam.height_px(3, 3, 1.0) > 10
 
@@ -83,7 +82,7 @@ def test_points_above_the_horizon_have_no_ground_cell():
 
 
 def test_project_matches_ground_and_depth_grows_with_distance():
-    cam = diamond_camera()
+    cam = default_camera()
     sx, sy, zf = cam.project([(1 - HALF, HALF - 2, 0.0)])
     gx, gy = cam.ground(2, 1)
     assert sx[0] == pytest.approx(gx) and sy[0] == pytest.approx(gy)
@@ -93,7 +92,7 @@ def test_project_matches_ground_and_depth_grows_with_distance():
 
 
 def test_painter_order_draws_far_tiles_first():
-    cam = diamond_camera()
+    cam = default_camera()
     assert cam.depth(0, 0) < cam.depth(4, 4) < cam.depth(7, 7)
 
 
