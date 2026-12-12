@@ -12,6 +12,7 @@ from tactical_game.ui import models as GM
 
 from . import floating as FL
 from . import meshes as M
+from . import miner as MN
 from . import tank as TK
 
 CFG = GameConfig()
@@ -332,6 +333,8 @@ class Scene:
                 x, y = world(p)
                 if kind == "tank":
                     geo, size = TK.tank("blue" if sd == 1 else "red"), 0.98
+                elif kind == "miner":
+                    geo, size = MN.miner("blue" if sd == 1 else "red"), 1.05
                 else:
                     geo, size = M.from_game(GM.unit_mesh(kind, sd)), 1.05
                 self.add(f"unit_{kind}_{sd}", geo, x, y, 0, size, yaw)
