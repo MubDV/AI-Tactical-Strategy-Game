@@ -710,27 +710,104 @@ def _miner(b: Builder, P):
     _drill_gun(b, P, 0.0, 0.30, 0.13)
 
 
+def _camo(a, b_, c, seed):
+    """Camouflage: each face picks one of three greens."""
+    def f(n, cen, i):
+        h = hash01(i, seed, 5)
+        return a if h < 0.45 else (b_ if h < 0.78 else c)
+    return f
+
+
+def _trooper(b: Builder, P, kind: str):
+    """The shared chibi soldier (camo helmet with a net, big eyes, camo jacket, tan chest rig, camo trousers, big tan boots) with the
+    sniper's long rifle or the scout's pistol. The team colour is on the helmet band, the scarf or armband and the weapon."""
+    CA, CB, CC = (104, 120, 70), (84, 100, 56), (138, 130, 84)
+    TAN, TAN_D, BOOT_T = (194, 156, 90), (150, 118, 66), (156, 128, 84)
+    FACE, HAND = (234, 166, 140), (226, 158, 132)
+    for sy in (-0.078, 0.078):                                                                              # big boots and short legs
+        b.add(*box_vf(0.035, sy, 0.0, 0.215, 0.12, 0.1), _jit(BOOT_T, 0.05, 3))
+        b.add(*box_vf(0.045, sy, 0.0, 0.23, 0.13, 0.025), (70, 56, 40))
+        b.add(*box_vf(0.0, sy, 0.1, 0.1, 0.1, 0.14), _camo(CA, CB, CC, 4))
+    b.add(*taper_vf(0, 0, 0.22, 0.105, 0.15, 0.1, 0.14, 0.24), _camo(CA, CB, CC, 2))                        # camo jacket
+    b.add(*box_vf(0.0, 0, 0.215, 0.215, 0.3, 0.035), (62, 52, 40))                                         # belt
+    for k, yy in enumerate((-0.075, 0.0, 0.075)):
+        b.add(*box_vf(0.108, yy, 0.255, 0.036, 0.056, 0.07), _jit(TAN, 0.05, 6 + k))                        # ammo pouches on the chest rig
+    b.add(*box_vf(0.1, 0, 0.325, 0.03, 0.26, 0.022), TAN_D)                                                  # rig strap
+    for sy in (-1, 1):
+        b.add(*box_vf(0.02, sy * 0.085, 0.4, 0.05, 0.05, 0.07), TAN_D)                                      # shoulder straps
+    b.add(*box_vf(0.0, 0, 0.45, 0.19, 0.31, 0.04), _camo(CA, CB, CC, 8))                                    # shoulders
+    for sy in (-1, 1):
+        _limb_sleeve = _camo(CA, CB, CC, 9 + int(sy))
+        sh = (0.0, sy * 0.178, 0.415)
+        if kind == "sniper":                                                                                  # both hands on the rifle
+            el = (0.06, sy * 0.2, 0.285)
+            ha = (0.24, -0.06, 0.285) if sy < 0 else (0.42, 0.065, 0.31)
+        elif sy < 0:                                                                                          # the scout's gun arm is stretched out
+            el = (0.1, -0.2, 0.34)
+            ha = (0.27, -0.075, 0.37)
+        else:                                                                                                 # the other hand rests on the hip
+            el = (-0.02, 0.215, 0.295)
+            ha = (0.07, 0.16, 0.235)
+        _limb(b, sh, el, 0.09, _limb_sleeve)
+        _limb(b, el, ha, 0.085, _limb_sleeve, cuff=TAN_D, hand=HAND)
+    b.add(*ellipsoid_vf(0, 0, 0.575, 0.158, 0.175, 0.155, 10, 4), FACE)                                    # big head
+    b.add(*ellipsoid_vf(0.02, 0, 0.48, 0.1, 0.14, 0.095, 10, 3), FACE)                                     # round jaw
+    for sy in (-1, 1):
+        b.add(*ellipsoid_vf(0, sy * 0.172, 0.57, 0.03, 0.025, 0.045, 6, 2), FACE)                           # ears
+        b.add(*box_vf(0.134, sy * 0.066, 0.575, 0.016, 0.052, 0.06), (250, 248, 242))                       # big round-ish eyes
+        b.add(*box_vf(0.142, sy * 0.06, 0.58, 0.012, 0.03, 0.04), (92, 56, 40))                             # brown irises
+        b.add(*box_vf(0.146, sy * 0.06, 0.58, 0.008, 0.016, 0.022), (22, 16, 14))
+        b.add(*box_vf(0.126, sy * 0.07, 0.636, 0.022, 0.07, 0.016), (64, 44, 36))                           # worried brows
+    b.add(*ellipsoid_vf(0.158, 0, 0.55, 0.036, 0.04, 0.034, 6, 2), (238, 142, 120))                         # small round nose
+    b.add(*box_vf(0.127, 0, 0.5, 0.012, 0.05, 0.01), (120, 62, 58))                                         # a flat unimpressed mouth
+    HEL = _camo((96, 112, 64), (78, 92, 52), (122, 120, 78), 12)
+    b.add(*ellipsoid_vf(0, 0, 0.7, 0.185, 0.2, 0.135, 10, 3, zmin=-0.4), HEL)                               # helmet with a camo net
+    b.add(*frustum_vf(0, 0, 0.648, 0.2, 0.2, 0.014, 10, sy=1.08, cap_top=True, cap_bottom=True), (70, 84, 48))   # rim
+    b.add(*frustum_vf(0, 0, 0.665, 0.178, 0.178, 0.026, 10, sy=1.08), P["main"])                            # team-colour helmet band
+    for sy in (-1, 1):
+        b.add(*box_vf(0.0, sy * 0.158, 0.55, 0.012, 0.012, 0.1), (60, 50, 40))                              # chin strap
+    if kind == "sniper":
+        b.add(*taper_vf(0.07, 0, 0.445, 0.055, 0.15, 0.055, 0.15, 0.065), P["main"])                        # team-colour scarf
+        for k in range(3):                                                                                    # foliage stuck in the helmet net
+            b.add(*box_vf(-0.08 + 0.07 * k, -0.07 + 0.07 * (k % 2), 0.82, 0.05, 0.03, 0.035), (60, 120, 46))
+        b.add(*box_vf(0.11, 0, 0.255, 0.03, 0.3, 0.012), (56, 84, 40))
+        # --- the sniper rifle: wooden stock, steel receiver, scope with a team ring, long barrel, folded bipod
+        b.add(*box_vf(0.17, 0, 0.255, 0.13, 0.05, 0.1), (126, 80, 46))                                       # stock
+        b.add(*box_vf(0.1, 0, 0.275, 0.05, 0.05, 0.07), (110, 70, 42))                                       # butt
+        b.add(*box_vf(0.3, 0, 0.28, 0.2, 0.05, 0.07), (92, 98, 112))                                          # receiver
+        b.add(*box_vf(0.27, 0, 0.225, 0.04, 0.035, 0.06), (80, 86, 100))                                      # magazine
+        b.add(*cylx_vf(0.25, 0.42, 0, 0.358, 0.03, 0.03, 8), (76, 82, 96))                                   # scope tube
+        b.add(*cylx_vf(0.245, 0.27, 0, 0.358, 0.04, 0.04, 8), (150, 156, 170))
+        b.add(*cylx_vf(0.4, 0.425, 0, 0.358, 0.04, 0.04, 8), (150, 156, 170))
+        b.add(*cylx_vf(0.31, 0.34, 0, 0.358, 0.034, 0.034, 8), P["main"])                                    # team-colour ring on the scope
+        b.add(*box_vf(0.3, 0, 0.318, 0.03, 0.025, 0.03), (76, 82, 96))                                       # scope mount
+        b.add(*cylx_vf(0.4, 0.8, 0, 0.292, 0.018, 0.014, 6), (76, 82, 96))                                   # long barrel
+        b.add(*cylx_vf(0.78, 0.82, 0, 0.292, 0.03, 0.03, 6), (60, 64, 76))                                   # muzzle brake
+        for sy in (-1, 1):
+            V, F = box_vf(0, 0, -0.07, 0.012, 0.012, 0.07)
+            b.add(xf(V, rx=sy * 0.5, t=(0.56, sy * 0.012, 0.29)), F, (92, 98, 112), centre=(0.56, 0, 0.27))   # bipod legs
+    else:                                                                                                     # scout
+        b.add(*box_vf(0.1, 0, 0.64, 0.06, 0.28, 0.04), (150, 226, 246))                                      # goggles pushed up on the helmet
+        b.add(*box_vf(0.11, 0, 0.675, 0.03, 0.29, 0.022), (60, 70, 44))                                      # goggle strap
+        b.add(*box_vf(-0.14, 0, 0.23, 0.12, 0.22, 0.24), (186, 150, 92))                                     # radio backpack
+        b.add(*box_vf(-0.2, 0.0, 0.3, 0.03, 0.14, 0.1), (60, 66, 78))
+        b.add(*box_vf(-0.2, -0.07, 0.45, 0.016, 0.016, 0.36), (150, 156, 170))                                       # antenna
+        b.add(*box_vf(-0.2, -0.07, 0.8, 0.04, 0.04, 0.035), P["main"])                                       # team-colour tip
+        b.add(*box_vf(0.0, 0.185, 0.42, 0.06, 0.03, 0.07), P["main"])                                        # team-colour armband
+        b.add(*box_vf(0.0, -0.185, 0.42, 0.06, 0.03, 0.07), P["main"])
+        # --- the pistol: steel slide, team-colour grip, short barrel
+        b.add(*box_vf(0.35, -0.075, 0.37, 0.16, 0.035, 0.045), (104, 110, 124))                                 # slide
+        b.add(*box_vf(0.275, -0.075, 0.325, 0.04, 0.036, 0.075), P["main"])                                  # grip
+        b.add(*box_vf(0.3, -0.075, 0.352, 0.05, 0.03, 0.02), (80, 86, 100))                                   # frame
+        b.add(*cylx_vf(0.43, 0.48, -0.075, 0.385, 0.014, 0.012, 6), (60, 64, 76))                            # barrel tip
+
+
 @obj_override(lambda kind, side: ([kind], side))
 def soldier(kind: str, side: int) -> Mesh:
     P = palette(side)
     b = Builder()
-    if kind == "sniper":
-        _soldier(b, P, 0.25)
-        b.add(*frustum_vf(0, 0, 0.71, 0.26, 0.26, 0.025, 10, cap_top=True, cap_bottom=True), P["dark"])     # wide brim
-        b.add(*frustum_vf(0, 0, 0.72, 0.13, 0.10, 0.10, 8, cap_top=True), P["main"])
-        b.add(*taper_vf(0.07, 0, 0.445, 0.05, 0.14, 0.05, 0.14, 0.06), P["light"])                             # scarf
-        rifle = xf(box_vf(0.25, 0, 0.0, 0.78, 0.04, 0.05)[0], ry=-0.22, t=(0.04, -0.14, 0.30))
-        b.add(rifle, box_vf(0, 0, 0, 1, 1, 1)[1], DARK)
-        b.add(xf(box_vf(0.22, 0, 0.05, 0.22, 0.05, 0.05)[0], ry=-0.22, t=(0.04, -0.14, 0.33)), box_vf(0, 0, 0, 1, 1, 1)[1], METAL)
-    elif kind == "scout":
-        _soldier(b, P, 0.24)
-        b.add(*ellipsoid_vf(0, 0, 0.66, 0.15, 0.15, 0.10, 8, 2, zmin=0.0), P["main"])                        # cap
-        b.add(*box_vf(0.14, 0, 0.665, 0.1, 0.2, 0.025), P["dark"])
-        b.add(*box_vf(0.14, 0, 0.62, 0.05, 0.22, 0.05), (150, 226, 246))                                        # goggles
-        b.add(*box_vf(-0.15, 0, 0.23, 0.12, 0.2, 0.24), (198, 164, 112))                                        # backpack
-        b.add(*box_vf(-0.22, -0.06, 0.45, 0.02, 0.02, 0.30), METAL)                                             # antenna
-        b.add(*box_vf(-0.22, -0.06, 0.74, 0.04, 0.04, 0.04), (255, 96, 90))
-        b.add(*taper_vf(0.04, 0, 0.445, 0.05, 0.13, 0.05, 0.13, 0.06), P["light"])
+    if kind in ("sniper", "scout"):
+        _trooper(b, P, kind)
     elif kind == "miner":
         _miner(b, P)
     return b.mesh()
