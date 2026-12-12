@@ -12,6 +12,7 @@ from tactical_game.ui import models as GM
 
 from . import floating as FL
 from . import meshes as M
+from . import tank as TK
 
 CFG = GameConfig()
 HEADING = math.radians(36.0)                  # the camera looks north-west: your base at the back left, the AI's at the front right
@@ -329,7 +330,11 @@ class Scene:
                                                (CFG.AI_SPAWNS, ("tank", "scout", "miner"), Side.AI, 2, math.pi)):
             for p, kind in zip(spawns, letters):
                 x, y = world(p)
-                self.add(f"unit_{kind}_{sd}", M.from_game(GM.unit_mesh(kind, sd)), x, y, 0, 1.05, yaw)
+                if kind == "tank":
+                    geo, size = TK.tank("blue" if sd == 1 else "red"), 0.98
+                else:
+                    geo, size = M.from_game(GM.unit_mesh(kind, sd)), 1.05
+                self.add(f"unit_{kind}_{sd}", geo, x, y, 0, size, yaw)
                 self.darken(x, y, 0.40, 0.5)
                 self.blocked.append((x, y, 0.22))
 

@@ -55,7 +55,10 @@ class View:
         self.reset()
 
     def reset(self):
-        if self.mode == "meadow":                                   # the reference picture's own camera
+        if self.mode == "showroom":                                 # close to the tanks
+            self.yaw, self.pitch, self.dist, self.fov = 0.0, math.radians(24.0), 7.0, math.radians(30.0)
+            self.target = np.array((0.0, 0.0, 0.40))
+        elif self.mode == "meadow":                                 # the reference picture's own camera
             self.yaw, self.pitch, self.dist, self.fov = S.REF["yaw"], S.REF["pitch"], S.REF["dist"], S.REF["fov"]
             self.target = np.array(S.REF["target"], float)
         else:
@@ -137,7 +140,9 @@ class Renderer:
         shadow = self.ctx.vertex_array(
             self.p_shadow, [(vbo, "3f 24x 1f", "in_pos", "in_sway"), (ins, "3f 1f 1f 12x/i", "i_pos", "i_scale", "i_yaw")],
             index_buffer=ibo, index_element_size=4) if casts else None
-        if name.startswith(("pine", "tree", "bush", "tuft", "flower")):
+        if name.startswith(("unit_tank", "tank_")):
+            kind, wrap, grain = 3, 0.12, 0.0
+        elif name.startswith(("pine", "tree", "bush", "tuft", "flower")):
             kind, wrap, grain = 1, 0.55, 0.0
         elif name.startswith(("rock", "stone", "cabin", "pole", "island", "islet")):
             kind, wrap, grain = 2, 0.22, 0.05

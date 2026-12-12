@@ -11,9 +11,10 @@ import pygame
 
 from . import shaders as SH
 from .renderer import Renderer, View
+from .showroom import Showroom
 from .scene import Scene
 
-HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   M meadow/island   U show units   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
+HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   M meadow/island   U show units   T tanks   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
 
 
 class Overlay:
@@ -94,6 +95,13 @@ def main():
                         built[mode] = (Renderer(ctx, Scene(mode), renderer.quality), View(mode))
                     quality, units, (renderer, view) = renderer.quality, renderer.show_units, built[mode]
                     renderer.show_units = units
+                    renderer.set_quality(quality)
+                    stale = True
+                elif e.key == pygame.K_t:                        # the tank close up, and back
+                    mode = "meadow" if view.mode == "showroom" else "showroom"
+                    if mode not in built:
+                        built[mode] = (Renderer(ctx, Showroom() if mode == "showroom" else Scene(mode), renderer.quality), View(mode))
+                    quality, (renderer, view) = renderer.quality, built[mode]
                     renderer.set_quality(quality)
                     stale = True
                 elif e.key == pygame.K_u:

@@ -78,11 +78,11 @@ MESH_VS = """
 in vec3 in_pos; in vec3 in_nrm; in vec3 in_col; in float in_sway;
 in vec3 i_pos; in float i_scale; in float i_yaw; in vec3 i_tint;
 uniform mat4 u_view_proj;
-out vec3 v_pos; out vec3 v_nrm; out vec3 v_col; out float v_height;
+out vec3 v_pos; out vec3 v_nrm; out vec3 v_col; out float v_height; out vec3 v_obj;
 void main() {
     mat3 R;
     vec3 p = place(in_pos, in_sway, i_pos, i_scale, i_yaw, R);
-    v_pos = p; v_nrm = R * in_nrm; v_col = in_col * i_tint; v_height = in_pos.z;
+    v_pos = p; v_nrm = R * in_nrm; v_col = in_col * i_tint; v_height = in_pos.z; v_obj = in_pos;
     gl_Position = u_view_proj * vec4(p, 1.0);
 }
 """
@@ -90,10 +90,10 @@ void main() {
 MESH_FS = """
 #version 330
 """ + COMMON + """
-in vec3 v_pos; in vec3 v_nrm; in vec3 v_col; in float v_height;
+in vec3 v_pos; in vec3 v_nrm; in vec3 v_col; in float v_height; in vec3 v_obj;
 uniform float u_wrap;       // how far light wraps round (soft for leaves)
 uniform float u_grain;      // strength of the fine surface texture
-uniform int u_kind;         // 0 solid, 1 grass and leaves, 2 wood and rock
+uniform int u_kind;         // 0 solid, 1 grass and leaves, 2 wood and rock, 3 painted metal
 out vec4 f_color;
 void main() {
     vec3 n = normalize(v_nrm + vec3(0.0, 0.0, 1e-5));
@@ -105,9 +105,25 @@ void main() {
         float g = noise(q * 17.0) * 0.6 + noise(q * 47.0) * 0.4;
         col *= 1.0 + (g - 0.5) * u_grain;
     }
+    float scuff = 0.0;
+    if (u_kind == 3) {      // worn paint: soft blotches, fine speckle and a film of dust low down (fixed to the model)
+        vec2 q = vec2(v_obj.x + v_obj.y * 0.7, v_obj.z + v_obj.y * 0.4);
+        float blotch = noise(q * 11.0) * 0.65 + noise(q * 29.0) * 0.35;
+        col *= 1.0 + (blotch - 0.5) * 0.26 + (noise(q * 90.0) - 0.5) * 0.10;
+        float dust = smoothstep(0.24, 0.02, v_obj.z) * (0.35 + 0.65 * noise(q * 23.0));
+        col = mix(col, vec3(0.46, 0.38, 0.27), dust * 0.45);
+        scuff = blotch;
+    }
     float ao = u_kind == 1 ? 1.0 : mix(0.60, 1.0, clamp(v_pos.z * 3.0 + 0.1, 0.0, 1.0));
     if (v_pos.z < -0.05) ao = 1.0;
     vec3 c = light(lin(col), n, v_pos, u_wrap, ao);
+    if (u_kind == 3) {      // a soft shine from the sun and a little sky in the paint at grazing angles
+        vec3 r = reflect(-v, n);
+        float spec = pow(max(dot(r, u_sun_dir), 0.0), 14.0) * (0.5 + scuff);
+        c += SUN * spec * 0.085 * shadow_at(v_pos, n);
+        float graze = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+        c += mix(vec3(0.20, 0.15, 0.08), vec3(0.55, 0.62, 0.75), clamp(r.z * 0.8 + 0.4, 0.0, 1.0)) * graze * 0.22;
+    }
     if (u_kind == 1) {
         float back = pow(clamp(dot(-v, u_sun_dir), 0.0, 1.0), 3.0);
         c += lin(col) * SUN * back * 0.45 * shadow_at(v_pos, n);
