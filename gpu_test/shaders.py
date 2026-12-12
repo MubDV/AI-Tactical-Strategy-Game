@@ -72,17 +72,72 @@ vec3 place(vec3 pos, float sway, vec3 ipos, float scale, float yaw, out mat3 R) 
 }
 """
 
+# the units' small movements, worked out per point on the graphics card (in the model's own space, x = the way it faces)
+UNITS = """
+uniform int u_anim;      // 0 not a unit, 1 tank, 2 miner, 3 scout, 4 sniper, 5 bomber
+uniform float u_idle;    // 1 idle motion on, 0 off
+uniform float u_shot;    // seconds since this unit fired (below 0: it has not)
+
+float kick(float t) {    // a sharp jolt that settles
+    if (t < 0.0 || t > 1.5) return 0.0;
+    return t < 0.05 ? t / 0.05 : exp(-(t - 0.05) * 8.0);
+}
+
+void move_unit(inout vec3 p, inout vec3 n, inout vec3 col, float phase) {
+    float t = u_time;
+    if (u_anim == 1) {                                                       // tank
+        float hull = smoothstep(0.15, 0.20, p.z);
+        float aerial = (p.x < -0.22 && p.y < -0.14) ? clamp((p.z - 0.85) / 0.33, 0.0, 1.2) : 0.0;
+        float k = kick(u_shot);
+        if (p.x > 0.40 && abs(p.y) < 0.078 && abs(p.z - 0.578) < 0.078) p.x -= 0.085 * k;       // the barrel slides back
+        p.z += u_idle * 0.0032 * hull * sin(t * 34.0 + phase);                                  // engine running
+        p.y += u_idle * 0.024 * aerial * aerial * sin(t * 2.6 + phase);
+        p.x += u_idle * 0.010 * aerial * aerial * sin(t * 3.7 + phase);
+        p.z += 0.055 * k * p.x * hull;                                                          // nose lifts
+        p.x -= 0.030 * k * hull;
+    } else {
+        float up = smoothstep(0.16, 0.42, p.z);
+        if (u_anim == 2 && u_shot >= 0.0 && u_shot < 1.2) {                                     // miner: the drill spins up
+            float a = 26.0 * (u_shot - u_shot * u_shot / 2.4);
+            vec2 q = p.yz - vec2(-0.010, 0.350);
+            if (p.x > 0.372 && length(q) < 0.095) {
+                mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
+                p.yz = vec2(-0.010, 0.350) + turn * q;
+                n.yz = turn * n.yz;
+            }
+            p.x += 0.007 * up * sin(u_shot * 90.0) * (1.0 - u_shot / 1.2);                      // and shakes him
+        }
+        float breath = u_anim == 4 ? 0.006 : 0.013;                                             // the sniper holds stiller
+        p.z += u_idle * breath * up * sin(t * 2.1 + phase);
+        p.x += u_idle * breath * 0.5 * up * sin(t * 1.05 + phase);
+        if (u_anim == 2) {
+            if (max(col.r, col.g) > 1.05) col *= 1.0 - u_idle * 0.30 * max(0.0, sin(t * 11.0 + phase) * sin(t * 4.3));   // lamp
+        } else {
+            if (u_anim == 3 && p.x < -0.12 && p.z > 0.56) {                                     // the scout's aerial
+                float w = (p.z - 0.56) / 0.39;
+                p.y += u_idle * 0.022 * w * w * sin(t * 3.3 + phase);
+            }
+            float k = u_anim == 3 ? 0.6 * (kick(u_shot) + kick(u_shot - 0.11) + kick(u_shot - 0.22)) : kick(u_shot);   // a burst
+            float push = u_anim == 5 ? 0.085 : u_anim == 4 ? 0.045 : 0.040;
+            p.x -= push * k * smoothstep(0.06, 0.50, p.z);
+        }
+    }
+}
+"""
+
 MESH_VS = """
 #version 330
-""" + SWAY + """
+""" + SWAY + UNITS + """
 in vec3 in_pos; in vec3 in_nrm; in vec3 in_col; in float in_sway;
 in vec3 i_pos; in float i_scale; in float i_yaw; in vec3 i_tint;
 uniform mat4 u_view_proj;
 out vec3 v_pos; out vec3 v_nrm; out vec3 v_col; out float v_height; out vec3 v_obj;
 void main() {
     mat3 R;
-    vec3 p = place(in_pos, in_sway, i_pos, i_scale, i_yaw, R);
-    v_pos = p; v_nrm = R * in_nrm; v_col = in_col * i_tint; v_height = in_pos.z; v_obj = in_pos;
+    vec3 q = in_pos, m = in_nrm, col = in_col;
+    if (u_anim > 0) move_unit(q, m, col, i_pos.x * 3.1 + i_pos.y * 1.7);
+    vec3 p = place(q, in_sway, i_pos, i_scale, i_yaw, R);
+    v_pos = p; v_nrm = R * m; v_col = col * i_tint; v_height = in_pos.z; v_obj = in_pos;
     gl_Position = u_view_proj * vec4(p, 1.0);
 }
 """

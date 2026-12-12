@@ -13,6 +13,7 @@ from . import shaders as SH
 SHADOW_SIZE = 4096
 TAPS = {"low": 6, "medium": 14, "high": 26}
 SAMPLES = {"low": 1, "medium": 4, "high": 4}
+ANIM = {"tank": 1, "miner": 2, "scout": 3, "sniper": 4, "bomber": 5}      # which small movements a unit makes
 
 
 def look_at(eye, target):
@@ -124,6 +125,7 @@ class Renderer:
                        for n, items in scene.items.items()]
         self.quality = None
         self.show_units = True
+        self.idle, self.fired = True, None          # idle motion on or off; when the units last fired
         self.plants = []
         self.set_quality(quality)
         self.size = None
@@ -148,7 +150,8 @@ class Renderer:
             kind, wrap, grain = 2, 0.22, 0.05
         else:
             kind, wrap, grain = 0, 0.15, 0.0
-        return dict(name=name, vao=main, shadow=shadow, count=len(inst), tris=len(faces) * len(inst), kind=kind, wrap=wrap,
+        anim = ANIM.get(name.removeprefix("unit_").split("_")[0], 0)
+        return dict(name=name, anim=anim, vao=main, shadow=shadow, count=len(inst), tris=len(faces) * len(inst), kind=kind, wrap=wrap,
                     grain=grain)
 
     def set_quality(self, quality):
@@ -241,9 +244,16 @@ class Renderer:
             self._set(p, "u_ao", 1)
             self._set(p, "u_shadow_taps", TAPS[self.quality])
         self.terrain.render()
+        turn = 0
         for m in self.models + self.plants:
             if not self.show_units and m["name"].startswith("unit_"):
                 continue
+            shot = -1.0
+            if m["anim"] and self.fired is not None:      # one after another, so each can be seen
+                shot, turn = now - self.fired - 0.22 * turn, turn + 1
+            self._set(self.p_mesh, "u_anim", m["anim"])
+            self._set(self.p_mesh, "u_idle", 1.0 if self.idle else 0.0)
+            self._set(self.p_mesh, "u_shot", shot)
             self._set(self.p_mesh, "u_kind", m["kind"])
             self._set(self.p_mesh, "u_wrap", m["wrap"])
             self._set(self.p_mesh, "u_grain", m["grain"])

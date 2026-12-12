@@ -14,7 +14,7 @@ from .renderer import Renderer, View
 from .showroom import Showroom
 from .scene import Scene
 
-HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   M meadow/island   U show units   T close-up   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
+HELP = "left-drag pan   right-drag orbit   wheel zoom   SPACE spin   M meadow/island   U show units   T close-up   F fire   I idle on/off   1 2 3 quality   0 reset   H hide text   F11 full   F12 photo   ESC quit"
 
 
 class Overlay:
@@ -72,6 +72,7 @@ def main():
     built = {"meadow": (renderer, view)}
 
     show, spin, running = True, False, True
+    idle = True
     start = last = mark = time.perf_counter()
     frames = total = 0
     fps, stale = 0.0, True
@@ -107,6 +108,11 @@ def main():
                 elif e.key == pygame.K_u:
                     renderer.show_units = not renderer.show_units
                     renderer.shadows_dirty = True
+                elif e.key == pygame.K_f:                        # every unit fires once
+                    renderer.fired = time.perf_counter() - start
+                elif e.key == pygame.K_i:                        # idle motion off and on, to compare the speed
+                    idle = not idle
+                    stale = True
                 elif e.key == pygame.K_h:
                     show = not show
                 elif e.key == pygame.K_SPACE:
@@ -125,6 +131,7 @@ def main():
         last = now
         size = pygame.display.get_window_size()
         ctx.screen.viewport = (0, 0, *size)
+        renderer.idle = idle
         renderer.render(ctx.screen, size, view, now - start)
         frames += 1
         total += 1
@@ -133,7 +140,7 @@ def main():
                 fps, mark, frames = frames / (now - mark), now, 0
             lines = [(f"FPS {fps:.0f}" if fps else "FPS ...", (255, 255, 255)),
                      (f"{gpu}", (150, 240, 170) if "NVIDIA" in gpu else (255, 190, 90)),
-                     (f"{size[0]}x{size[1]}   {renderer.triangles / 1e6:.2f}M triangles   quality {renderer.quality.upper()}", (210, 220, 240))]
+                     (f"{size[0]}x{size[1]}   {renderer.triangles / 1e6:.2f}M triangles   quality {renderer.quality.upper()}   idle {'ON' if idle else 'OFF'}", (210, 220, 240))]
             if "NVIDIA" not in gpu:
                 lines.append(("Not on the NVIDIA card: Windows Settings > Display > Graphics > add python.exe > High performance", (255, 190, 90)))
             lines.append((HELP, (170, 184, 214)))
