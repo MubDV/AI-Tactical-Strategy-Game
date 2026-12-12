@@ -15,9 +15,24 @@ import numpy as np
 from tactical_game.domain import Side
 
 from . import constants as K
+from . import objmodel as _obj
 from .gfx import hash01
 
 Color = Tuple[float, float, float]
+
+
+def obj_override(names):
+    """Use an OBJ model from assets/models when there is one (`names(*args)` gives the file names to try, and the side);
+    otherwise the code-built model below it. Rotors, flags and everything animated are never replaced."""
+    def deco(fn):
+        @lru_cache(maxsize=None)
+        def get(*args):
+            cand, side = names(*args)
+            m = _obj.find_model(cand, side) if _obj.installed() else None
+            return m if m is not None else fn(*args)
+        return get
+    return deco
+
 
 
 class Mesh:
@@ -222,7 +237,7 @@ def _jit(base, amount, seed):
 
 
 # ---------------------------------------------------------------- scenery
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0: ([f'pine_{v}', 'pine'], 1))
 def pine(variant: int = 0) -> Mesh:
     """A stacked-cone pine like the reference: a trunk and three rounded tiers, lighter towards the top."""
     b = Builder()
@@ -237,7 +252,7 @@ def pine(variant: int = 0) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0: ([f'round_tree_{v}', 'round_tree'], 1))
 def round_tree(variant: int = 0) -> Mesh:
     b = Builder()
     b.add(*frustum_vf(0, 0, 0, 0.09, 0.07, 0.42, 6, cap_top=True), _jit((112, 78, 48), 0.08, variant))
@@ -248,7 +263,7 @@ def round_tree(variant: int = 0) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0: ([f'bush_{v}', 'bush'], 1))
 def bush(variant: int = 0) -> Mesh:
     b = Builder()
     leaf = (70, 146, 62)
@@ -260,7 +275,7 @@ def bush(variant: int = 0) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0, moss=True: ([f"boulder_{'moss' if moss else 'plain'}_{v}", f"boulder_{'moss' if moss else 'plain'}", 'boulder' if moss else 'boulder_plain'], 1))
 def boulder(variant: int = 0, moss: bool = True) -> Mesh:
     """A big faceted grey rock, with a grass cap on top like the reference."""
     b = Builder()
@@ -277,7 +292,7 @@ def boulder(variant: int = 0, moss: bool = True) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0: ([f'pebble_{v}', 'pebble'], 1))
 def pebble(variant: int = 0) -> Mesh:
     b = Builder()
     stone = (150, 146, 144)
@@ -285,7 +300,7 @@ def pebble(variant: int = 0) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0, rocky=False: ([f"hill_{'rocky' if rocky else 'soft'}_{v}", f"hill_{'rocky' if rocky else 'soft'}"], 1))
 def hill(variant: int = 0, rocky: bool = False) -> Mesh:
     b = Builder()
     grass, stone = (140, 176, 96), (170, 160, 150)
@@ -300,7 +315,7 @@ def hill(variant: int = 0, rocky: bool = False) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda v=0: ([f'tuft_{v}', 'tuft'], 1))
 def tuft(variant: int = 0) -> Mesh:
     b = Builder()
     g = (84, 150, 56)
@@ -315,7 +330,7 @@ def tuft(variant: int = 0) -> Mesh:
 
 
 # ---------------------------------------------------------------- the cabin (headquarters)
-@lru_cache(maxsize=None)
+@obj_override(lambda side: (['house'], side))
 def house(side: int) -> Mesh:
     """A wooden cabin on a stone base with the door on the East side (rotate it for the other team)."""
     b = Builder()
@@ -407,7 +422,7 @@ def _soldier(b: Builder, P, torso_w=0.27, vest=None):
         b.add(*box_vf(0.125, sy, 0.62, 0.025, 0.03, 0.04), (36, 32, 40))
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda kind, side: ([kind], side))
 def soldier(kind: str, side: int) -> Mesh:
     P = palette(side)
     b = Builder()
@@ -440,7 +455,7 @@ def soldier(kind: str, side: int) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda side: (['tank'], side))
 def tank(side: int) -> Mesh:
     P = palette(side)
     b = Builder()
@@ -460,7 +475,7 @@ def tank(side: int) -> Mesh:
     return b.mesh()
 
 
-@lru_cache(maxsize=None)
+@obj_override(lambda side: (['helicopter'], side))
 def helicopter(side: int) -> Mesh:
     """The Bomber hovering: built with its skids at z = 0; the renderer lifts it. Rotors are separate (rotor_mesh)."""
     P = palette(side)

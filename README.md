@@ -26,7 +26,7 @@ play.bat                             # Windows: double-click (or run it) to star
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 272 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 292 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 ### One-file app (no Python needed)
@@ -85,6 +85,8 @@ tactical_game/
   __main__.py          python -m tactical_game
   ui/
     constants.py       every number: sizes, layout rectangles, palette (change values here only)
+    look.py            finishing touches: colour grade, soft shadows, vignette, bloom, clouds, drifting pollen
+    objmodel.py        loads OBJ models (colourless, named materials) from ui/assets/models, with the code-built models as fallback
     camera.py          the 3D perspective camera (yaw, pitch, zoom, pan) with an exact ground-plane inverse for picking
     photo.py           the camera rig: smooth glide between the two views, and photo mode (free camera)
     projection.py      grid <-> screen, picking and painter order through the current camera
@@ -122,12 +124,16 @@ tests/
 * Walls are big faceted boulders with grass caps, cover is a stand of stacked-cone pines, and each base is a wooden cabin with a team flag
   (blue for you, red for the AI). Units face the way they walk; the Tank faces its real facing.
 * HP bars show one divider per hit point. Hover a unit to see its HP number. A unit can be clicked on its body, not only its feet.
-* The 3D picture is drawn at twice the HUD's 640x360 size and the HUD is drawn on top at 640x360, so the models are sharp and the text stays blocky.
+* The 3D picture is drawn at the window's own size (2x to 3x the HUD's 640x360) and the HUD is drawn on top at 640x360, so the models are sharp and the text stays blocky.
+* Once the camera has been still for a moment the picture is drawn at 1.5x and scaled down (smooth edges) and gets a soft bloom; while the camera moves
+  it drops to the cheaper version so orbiting stays smooth. Shadows are soft, with a little shading where things meet the ground, and there is a colour
+  grade, a light vignette, clouds and drifting pollen.
 
 ## Art
 
-Everything is built by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. To use real
-models later, replace `ui/models.py`: the renderer only needs a mesh (vertices, faces, colours) per model.
+Everything is built by code (see `ASSETS.md` for the list with source and licence), so there is nothing to install. Real models can be dropped in
+as OBJ files: `ui/assets/models/README.md` says how to name them and which material names to use. Each file replaces the code-built model of the
+same name; delete it and the code-built one comes back.
 
 ## The two views
 
@@ -136,7 +142,7 @@ The models are the same in both; only the camera moves. Clicking works at every 
 with the ground, which is exact for any camera.
 
 Knobs (all in `ui/constants.py`): `CAM_DIST`, `CAM_PX_PER_TILE`, `CAM_CX` / `CAM_CY` (where the board sits), `WORLD_SCALE` (the 3D
-picture is drawn at this many times the HUD size) and `VIEW_SECONDS`. The two presets are at the top of `ui/photo.py`.
+picture is drawn at least this many times the HUD size; the window size raises it up to 3) and `VIEW_SECONDS`. The two presets are at the top of `ui/photo.py`.
 
 ## Photo mode
 

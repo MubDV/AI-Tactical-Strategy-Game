@@ -20,6 +20,7 @@ from . import models as M
 from .camera import HALF, Camera
 from .gamedata import BASES, BOARD_N, COVER, WALLS
 from .gfx import hash01
+from .look import CONTACT_MUL, SHADOW_MUL, ellipse_pts, grade_rgb, paint_clouds, soft_mask
 from .scene3d import SHADOW_DIR, Batch, Part, place
 
 HAZE = (238, 224, 172)
@@ -68,6 +69,7 @@ def shadow_polygon(x: float, y: float, r: float, height: float, k: float = 0.7, 
 class World:
     def __init__(self):
         self.shadows: List[list] = []                       # polygons (world x, y) of static shadows
+        self.contact: List[tuple] = []                      # (x, y, radius) where something stands on the ground
         self.props: List[Part] = []                         # lit parts on the board: sorted together with the units
         self.decor = Batch()                                # scenery outside the board: painted behind everything
         self._ground = self._build_ground()
@@ -134,6 +136,7 @@ class World:
     # ---------------------------------------------------------------- props on the board
     def _shadow(self, x, y, r, h, k=0.7):
         self.shadows.append(shadow_polygon(x, y, r, h, k))
+        self.contact.append((x, y, r))
 
     def _build_props(self):
         rnd = random.Random(5)
@@ -265,14 +268,15 @@ class World:
                 pygame.draw.ellipse(glow, (255, 240, 190, 7), (int(w * 0.72) - i * w // 14, int(h * 0.04) - i * h // 20,
                                                                 2 * i * w // 14, 2 * i * h // 20))
             s.blit(glow, (0, 0))
+            paint_clouds(s)
             self._sky[(w, h)] = s
         return self._sky[(w, h)]
 
-    def draw_background(self, surf: pygame.Surface, cam: Camera, ws: float):
+    def draw_background(self, surf: pygame.Surface, cam: Camera, ws: float, fine: bool = True):
         w, h = surf.get_size()
         surf.blit(self.sky(w, h), (0, 0))
         self._draw_ground(surf, cam, ws)
-        self._draw_shadows(surf, cam, ws)
+        self._draw_shadows(surf, cam, ws, fine)
         self._draw_flowers(surf, cam, ws)
         self.decor.draw(surf, cam, ws)
 
@@ -288,7 +292,7 @@ class World:
         vis = (zf.min(axis=1) > 0.5) & (sx.max(axis=1) > 0) & (sx.min(axis=1) < w) & (sy.max(axis=1) > 0) & (sy.min(axis=1) < h)
         d = np.hypot(ctr[:, 0] - cam.pos[0], ctr[:, 1] - cam.pos[1])
         fog = np.clip((d - 20.0) / 55.0, 0.0, 0.85)[:, None]
-        col = np.clip(C * (1 - fog) + np.array(HAZE) * fog, 0, 255).astype(np.uint8)
+        col = np.clip(grade_rgb(C) * (1 - fog) + np.array(HAZE) * fog, 0, 255).astype(np.uint8)
         order = np.argsort(-d)                                          # far first (matters only for the huge outer cells)
         pts = np.rint(np.clip(np.nan_to_num(np.stack([sx, sy], axis=-1), nan=0.0, posinf=0.0, neginf=0.0), -1e6, 1e6)).astype(np.int32)
         draw = pygame.draw.polygon
@@ -301,17 +305,30 @@ class World:
             if ez.min() > 0.5:
                 draw(surf, BOARD_EDGE, [(int(round(a)), int(round(b))) for a, b in zip(ex, ey)])
 
-    def _draw_shadows(self, surf, cam: Camera, ws: float):
+    def _draw_shadows(self, surf, cam: Camera, ws: float, fine: bool = True):
+        """Soft cast shadows plus a gentle darkening where things meet the ground, multiplied onto the lawn in one go."""
         if not self.shadow_world:
             return
-        layer = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
-        draw = pygame.draw.polygon
+        shapes = []
+        for x, y, r in self.contact:                                      # contact shading (drawn first, so shadows lie over it)
+            ring = np.array(ellipse_pts(x, y, max(0.16, 1.9 * r), max(0.16, 1.9 * r), 12))
+            pts = self._poly(cam, ring, 0.004, ws)
+            if pts:
+                shapes.append((pts, CONTACT_MUL))
         for poly in self.shadow_world:
-            P3 = np.c_[poly, np.full(len(poly), 0.006)]
-            sx, sy, zf = cam.project(P3, ws)
-            if zf.min() > 0.5:
-                draw(layer, (20, 44, 28, 110), [(int(round(a)), int(round(b))) for a, b in zip(sx, sy)])
-        surf.blit(layer, (0, 0))
+            pts = self._poly(cam, poly, 0.006, ws)
+            if pts:
+                shapes.append((pts, SHADOW_MUL))
+        mask = soft_mask(surf.get_size(), shapes, max(4, int(round(2.2 * ws))), fine=fine)
+        surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+
+    @staticmethod
+    def _poly(cam: Camera, pts_xy, z: float, ws: float):
+        P3 = np.c_[np.asarray(pts_xy, dtype=np.float64), np.full(len(pts_xy), z)]
+        sx, sy, zf = cam.project(P3, ws)
+        if zf.min() <= 0.5:
+            return None
+        return [(float(a), float(b)) for a, b in zip(sx, sy)]
 
     def _draw_flowers(self, surf, cam: Camera, ws: float):
         P, cols = self._flowers

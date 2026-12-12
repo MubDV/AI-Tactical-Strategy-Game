@@ -70,6 +70,7 @@ class App:
         self.renderer = BoardRenderer(self.art)
         self.hud = Hud(self.art)
         self.viewport: Viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
+        self.renderer.out_scale = max(2.0, min(3.0, self.viewport.scale))
         self.mouse_logical: Optional[tuple] = None
         self.mouse_down = False
         self.running = True
@@ -97,6 +98,7 @@ class App:
 
     def update_viewport(self):
         self.viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
+        self.renderer.out_scale = max(2.0, min(3.0, self.viewport.scale))        # draw the world at about the window's own size
 
     # ---------------------------------------------------------------- events
     def toggle_fullscreen(self):
@@ -194,7 +196,7 @@ class App:
             ws = self.world_surface
             if ws.get_size() != (w, h):
                 if w == K.LOGICAL_W * 3 and getattr(self.scene, "native_shot", False):
-                    ws = self.renderer.render_world(3)                         # F12: a true 1920x1080 render
+                    ws = self.renderer.render_world(3, hq=True)                # F12: a true 1920x1080 render, full quality
                 elif w % ws.get_width() == 0 and h % ws.get_height() == 0:
                     ws = pygame.transform.scale(ws, (w, h))
                 else:

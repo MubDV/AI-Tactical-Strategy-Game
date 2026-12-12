@@ -9,6 +9,7 @@ Nothing here decides anything about the game: it reads the `GameState` and the `
 from __future__ import annotations
 
 import math
+import time
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -20,6 +21,7 @@ from tactical_game.state import GameState
 
 from . import constants as K
 from . import font
+from . import look as L
 from . import models as M
 from . import projection as P
 from .art import Art, team_palette
@@ -66,8 +68,12 @@ class BoardRenderer:
         self._frame = None
         self._aim_cache = (None, None, {})
         self._danger: set = set()
-        self._fx: Dict[tuple, pygame.Surface] = {}
-        self._bg_frames = 0
+        self.out_scale = float(K.WORLD_SCALE)                   # the world picture is made at this many times the logical size
+        self.motes = L.Motes()
+        self._last_key = None
+        self._moved_at = -1e9
+        self._glow = None
+        self._glow_n = 0
 
     # ---------------------------------------------------------------- what is where
     @staticmethod
@@ -95,25 +101,43 @@ class BoardRenderer:
         self._danger, self._aim_dmg = self._aim_preview(state, view)
 
     # ---------------------------------------------------------------- the 3D picture
-    def render_world(self, ws: int = K.WORLD_SCALE, cam=None, empty: bool = False) -> pygame.Surface:
-        """The 3D picture at `ws` times the logical size. `empty` gives the bare meadow (no units, no highlights) for the menus."""
-        state, view, now = self._frame if not empty else (None, None, 0.0)
+    SS = 1.5                                                    # supersampling when the picture is still (anti-aliasing)
+
+    def _quality(self, cam) -> bool:
+        """Full quality (supersampled, with bloom) once the camera has been still for a moment; lighter while it moves."""
+        key = cam.key()
+        t = time.monotonic()
+        if self._last_key is not None and key != self._last_key:
+            self._moved_at = t
+        self._last_key = key
+        return t - self._moved_at > 0.3
+
+    def render_world(self, ws: Optional[float] = None, cam=None, empty: bool = False, hq: Optional[bool] = None) -> pygame.Surface:
+        """The 3D picture at `ws` times the logical size. `empty` gives the bare meadow (no units, no highlights) for the menus.
+        `hq` forces (True) or forbids (False) the supersampled, bloomed version; by default it follows the camera."""
+        state, view, now = self._frame if not empty else (None, None, self._yaw_t_menu)
         cam = cam or P.CAM
-        size = (K.LOGICAL_W * ws, K.LOGICAL_H * ws)
-        key = (cam.key(), ws)
-        cached = self._bg.get(ws)
+        ws = float(self.out_scale if ws is None else ws)
+        if hq is None:
+            hq = self._quality(cam)
+        wi = ws * (self.SS if hq else 1.0)                      # the scale the polygons are really filled at
+        size_o = (round(K.LOGICAL_W * ws), round(K.LOGICAL_H * ws))
+        size_i = (round(K.LOGICAL_W * wi), round(K.LOGICAL_H * wi))
+        key = cam.key()
+        cached = self._bg.get(size_i)
         if cached is None or cached[0] != key:
-            surf = pygame.Surface(size).convert()
-            self.world.draw_background(surf, cam, float(ws))
-            self._bg[ws] = (key, surf)
-        out = self._bg[ws][1].copy()
+            if len(self._bg) > 4:
+                self._bg.clear()
+            surf = pygame.Surface(size_i).convert()
+            self.world.draw_background(surf, cam, wi, fine=hq)
+            self._bg[size_i] = (key, surf)
+        out = self._bg[size_i][1].copy()
+        if not empty:
+            self._ground_fx(out, state, view, now, cam, wi, hq)
+        self.motes.draw(out, cam, wi, now)
         batch = Batch()
         batch.extend(self.world.props)
-        if not empty:
-            fx = self._fx_layer(size)
-            self._ground_fx(fx, state, view, now, cam, float(ws))
-            out.blit(fx, (0, 0))
-        flag_t = now if not empty else self._yaw_t_menu
+        flag_t = now
         for side, cell in BASES.items():                         # the waving flags on the cabins
             x, y = cell_xy(*cell)
             batch.add(place(M.flag_mesh(team_palette(side)["main"], flag_t + (0.0 if side == Side.HUMAN else 1.3)), x, y, 0.0,
@@ -127,9 +151,17 @@ class BoardRenderer:
             batch.extend(unit_parts(g.unit.unit_type, g.unit.side, x, y, self._yaw.get(g.unit.id, 0.0), now,
                                     scale=max(0.08, 1.0 - 0.9 * k), tint=0.6 * (1 - k), sink=0.35 * k, track=False))
         boxes: Dict[str, tuple] = {}
-        batch.draw(out, cam, float(ws), track_out=boxes)
-        if ws == K.WORLD_SCALE and not empty:
+        batch.draw(out, cam, wi, track_out=boxes)
+        if not empty:
             self.unit_boxes = boxes
+        if out.get_size() != size_o:
+            out = pygame.transform.smoothscale(out, size_o)      # box-filtered down to the output size: the anti-aliasing
+        L.apply_vignette(out)
+        if hq:                                                    # the glow changes slowly: remake it every third frame
+            self._glow_n = (self._glow_n + 1) % 3
+            if self._glow is None or self._glow.get_size() != size_o or self._glow_n == 0:
+                self._glow = L.make_glow(out)
+            L.add_glow(out, self._glow)
         return out
 
     _yaw_t_menu = 0.0
@@ -139,15 +171,8 @@ class BoardRenderer:
         from .camera import Camera
         self._yaw_t_menu = now
         cam = Camera(math.radians(30.0) + now * 0.06, math.radians(27.0), 0.8, (0.0, 0.0))
-        self.world_surf = self.render_world(K.WORLD_SCALE, cam, empty=True)
+        self.world_surf = self.render_world(self.out_scale, cam, empty=True)
         return self.world_surf
-
-    def _fx_layer(self, size):
-        s = self._fx.get(size)
-        if s is None:
-            s = self._fx[size] = pygame.Surface(size, pygame.SRCALPHA)
-        s.fill((0, 0, 0, 0))
-        return s
 
     @staticmethod
     def _xy(pos) -> Tuple[float, float]:
@@ -173,17 +198,37 @@ class BoardRenderer:
         sx, sy, zf = cam.project(P3, ws)
         return [(int(round(a)), int(round(b))) for a, b in zip(sx, sy)] if zf.min() > 0.5 else None
 
+    @staticmethod
+    def _fx_poly(out: pygame.Surface, pts, fill=None, border=None, bw: int = 1):
+        """A translucent polygon (and outline) laid on `out`, painted on a small patch the size of the shape, not the screen."""
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        W, H = out.get_size()
+        x0, y0 = max(0, min(xs) - bw - 1), max(0, min(ys) - bw - 1)
+        x1, y1 = min(W, max(xs) + bw + 2), min(H, max(ys) + bw + 2)
+        if x1 <= x0 or y1 <= y0:
+            return
+        patch = pygame.Surface((x1 - x0, y1 - y0), pygame.SRCALPHA)
+        local = [(x - x0, y - y0) for x, y in pts]
+        if fill is not None:
+            pygame.draw.polygon(patch, fill, local)
+        if border is not None:
+            pygame.draw.polygon(patch, border, local, bw)
+        out.blit(patch, (x0, y0))
+
     def _tile_fx(self, layer, cam, ws, cell, color, fill_a, border_a=255, rim=2.0, inset=0.04):
         x, y = cell_xy(*cell)
         h = 0.5 - inset
         pts = self._poly(cam, [(x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h)], 0.012, ws)
         if pts is None:
             return
-        pygame.draw.polygon(layer, (*color, int(fill_a)), pts)
-        pygame.draw.polygon(layer, (*color, int(max(0, min(255, border_a)))), pts, max(1, int(round(rim * ws))))
+        self._fx_poly(layer, pts, (*color, int(fill_a)), (*color, int(max(0, min(255, border_a)))), max(1, int(round(rim * ws))))
 
-    def _ground_fx(self, layer, state: GameState, view: View, now: float, cam, ws: float):
-        """Everything that lies on the ground: highlights, markers, the tank's arrow and the unit shadows."""
+    def _ground_fx(self, layer, state: GameState, view: View, now: float, cam, ws: float, fine: bool = True):
+        """Everything that lies on the ground: the unit shadows, highlights, markers and the tank's arrow."""
+        for u in state.units:
+            x, y = self._xy(self.unit_pos(u, view, now))
+            self._shadow(layer, cam, ws, u, x, y, fine)
         opts = view.options
         hover = view.hover
         pulse = 0.5 + 0.5 * math.sin(now * 5.0)
@@ -208,27 +253,30 @@ class BoardRenderer:
         if hover is not None:
             self._tile_fx(layer, cam, ws, hover, K.HL_HOVER, 34, 230)
         for u in state.units:
-            pos = self.unit_pos(u, view, now)
-            x, y = self._xy(pos)
-            self._shadow(layer, cam, ws, u, x, y)
+            x, y = self._xy(self.unit_pos(u, view, now))
             self._marker(layer, cam, ws, u, x, y, view.selected == u.id, u.id in self._danger)
             if u.unit_type == UnitType.TANK:
                 self._arrow(layer, cam, ws, u, x, y)
 
-    def _shadow(self, layer, cam, ws, u: Unit, x, y):
+    def _shadow(self, layer, cam, ws, u: Unit, x, y, fine: bool = True):
+        """A soft cast shadow with a little contact shading under the feet."""
         r, h = SHADOW_BOX[u.unit_type]
+        shapes = []
         if u.unit_type == UnitType.BOMBER:
             lift = M.UNIT_LIFT["bomber"]
             from .scene3d import SHADOW_DIR
-            x, y = x + SHADOW_DIR[0] * lift, y + SHADOW_DIR[1] * lift
-            poly = shadow_polygon(x, y, r, h, 0.7)
-            col = (22, 48, 24, 60)
+            sx_, sy_ = x + SHADOW_DIR[0] * lift, y + SHADOW_DIR[1] * lift
+            pts = self._poly(cam, shadow_polygon(sx_, sy_, r, h, 0.7), 0.008, ws)
+            if pts:
+                shapes.append((pts, (176, 190, 208)))
         else:
-            poly = shadow_polygon(x, y, r, h, 0.8)
-            col = SHADOW_COL
-        pts = self._poly(cam, poly, 0.008, ws)
-        if pts:
-            pygame.draw.polygon(layer, col, pts)
+            ring = self._poly(cam, L.ellipse_pts(x, y, r * 1.7, r * 1.7, 12), 0.006, ws)
+            if ring:
+                shapes.append((ring, L.CONTACT_MUL))
+            pts = self._poly(cam, shadow_polygon(x, y, r, h, 0.8), 0.008, ws)
+            if pts:
+                shapes.append((pts, L.SHADOW_MUL))
+        L.soft_multiply(layer, shapes, max(3, int(round(1.8 * ws))), fine=fine)
 
     def _marker(self, layer, cam, ws, u: Unit, x, y, selected: bool, danger: bool):
         """Colour-blind-safe team mark on the ground: humans a ring, the AI a diamond."""
@@ -241,10 +289,10 @@ class BoardRenderer:
         pts = self._poly(cam, ring, 0.02, ws)
         if not pts:
             return
-        pygame.draw.polygon(layer, (*Pal["main"], 60), pts)
-        pygame.draw.polygon(layer, (*Pal["deep"], 255), pts, max(1, int(round(3 * ws))))
         col = K.HL_DANGER if danger else (255, 255, 255) if selected else Pal["main"]
-        pygame.draw.polygon(layer, (*col, 255), pts, max(1, int(round(1.5 * ws))))
+        wd = max(1, int(round(3 * ws)))
+        self._fx_poly(layer, pts, (*Pal["main"], 60), (*Pal["deep"], 255), wd)
+        self._fx_poly(layer, pts, None, (*col, 255), max(1, int(round(1.5 * ws))))
 
     def _arrow(self, layer, cam, ws, u: Unit, x, y):
         dr, dc = u.facing.value
@@ -257,17 +305,17 @@ class BoardRenderer:
 
         head = self._poly(cam, [pt(0.78, 0), pt(0.54, 0.17), pt(0.54, -0.17)], 0.025, ws)
         if head:
-            pygame.draw.polygon(layer, (*Pal["deep"], 255), head)
+            self._fx_poly(layer, head, (*Pal["deep"], 255))
             inner = self._poly(cam, [pt(0.72, 0), pt(0.57, 0.11), pt(0.57, -0.11)], 0.03, ws)
             if inner:
-                pygame.draw.polygon(layer, (255, 255, 255, 255), inner)
+                self._fx_poly(layer, inner, (255, 255, 255, 255))
 
     # ---------------------------------------------------------------- overlays (logical resolution)
     def draw(self, dst: pygame.Surface, state: GameState, view: View, now: float):
         """Prepare the 3D frame for the app and draw the flat overlays on `dst` (the transparent logical surface)."""
         self._frame = (state, view, now)
         self._prep(state, view, now)
-        self.world_surf = self.render_world(K.WORLD_SCALE)
+        self.world_surf = self.render_world(self.out_scale)
         opts = view.options
         if opts:
             for cell in opts.attacks:

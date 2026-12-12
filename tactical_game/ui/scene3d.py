@@ -13,6 +13,7 @@ import numpy as np
 import pygame
 
 from .camera import NEAR, Camera
+from .look import grade_rgb
 from .models import Mesh
 
 SUN = np.array([0.50, 0.40, 0.76])
@@ -30,7 +31,7 @@ def shade(N, C, relz, tint: float = 0.0):
     fill = np.clip(N @ FILL_DIR, 0.0, 1.0)
     k = AMBIENT + SUN_COLOR * ndl[:, None] + FILL_COLOR * fill[:, None]
     ao = 0.80 + 0.20 * np.clip(relz / 0.30, 0.0, 1.0)
-    out = C * k * ao[:, None]
+    out = grade_rgb(C * k * ao[:, None])
     if tint:
         out = out * (1.0 - tint) + 255.0 * tint
     return out
