@@ -616,6 +616,97 @@ def _soldier(b: Builder, P, torso_w=0.27, vest=None):
         b.add(*box_vf(0.125, sy, 0.62, 0.025, 0.03, 0.04), (36, 32, 40))
 
 
+def _limb(b, p0, p1, w, color, cuff=None, hand=None):
+    """A square-section arm or leg from point p0 to p1 (a cuff band and a hand block at the end if asked)."""
+    p0, p1 = np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64)
+    d = p1 - p0
+    L = float(np.linalg.norm(d))
+    yaw, pitch = math.atan2(d[1], d[0]), math.atan2(d[2], math.hypot(d[0], d[1]))
+    mid = (p0 + p1) / 2
+    V, F = box_vf(0, 0, -w / 2, L + w * 0.6, w, w)
+    b.add(xf(V, ry=-pitch, rz=yaw, t=mid), F, color, centre=mid)
+    if cuff is not None:
+        V, F = box_vf(0, 0, -w / 2 - 0.008, w * 0.5, w + 0.016, w + 0.016)
+        e = p1 - d / max(L, 1e-9) * w * 0.35
+        b.add(xf(V, ry=-pitch, rz=yaw, t=e), F, cuff, centre=e)
+    if hand is not None:
+        V, F = box_vf(0, 0, -w * 0.5, w * 0.95, w * 0.95, w * 0.95)
+        h = p1 + d / max(L, 1e-9) * w * 0.3
+        b.add(xf(V, ry=-pitch, rz=yaw, t=h), F, hand, centre=h)
+
+
+def _drill_gun(b, P, y=0.0, z=0.30, x0=0.13):
+    """The miner's mechanical drill: grey rear block with glowing cyan strips, a team-coloured gearbox with two gear discs and a
+    saw-toothed cone bit that points along +x."""
+    GREY, GREY_L, GREY_D = (112, 118, 132), (168, 174, 188), (62, 66, 78)
+    CYAN = (120, 246, 255)
+    b.add(*box_vf(x0 + 0.04, y, z - 0.05, 0.09, 0.12, 0.11), GREY)                                         # rear block
+    b.add(*box_vf(x0 + 0.05, y, z - 0.135, 0.045, 0.05, 0.09), GREY_D)                                     # pistol grip
+    b.add(*box_vf(x0 + 0.15, y, z - 0.07, 0.15, 0.17, 0.14), _jit(P["main"], 0.03, 5))                     # gearbox (team colour)
+    b.add(*box_vf(x0 + 0.15, y, z + 0.07, 0.17, 0.15, 0.04), GREY_L)                                       # top housing
+    b.add(*box_vf(x0 + 0.15, y, z + 0.11, 0.11, 0.1, 0.02), GREY)
+    for sy in (-1, 1):
+        b.add(*box_vf(x0 + 0.15, y + sy * 0.0775, z + 0.075, 0.12, 0.012, 0.03), CYAN, emissive=True, bias=0.02)   # light strips
+        V, F = frustum_vf(0, 0, 0, 0.052, 0.052, 0.02, 8, cap_top=True, cap_bottom=True)
+        b.add(xf(V, rx=math.pi / 2 * sy, t=(x0 + 0.15, y + sy * 0.085, z - 0.0)), F, GREY_D, centre=(x0 + 0.15, y, z))   # gear disc
+        V, F = frustum_vf(0, 0, 0, 0.026, 0.026, 0.012, 6, cap_top=True)
+        b.add(xf(V, rx=math.pi / 2 * sy, t=(x0 + 0.15, y + sy * 0.1, z - 0.0)), F, GREY_L, centre=(x0 + 0.15, y, z))
+    b.add(*cylx_vf(x0 + 0.225, x0 + 0.27, y, z - 0.005, 0.085, 0.085, 8), GREY_D)                         # collar
+    b.add(*cylx_vf(x0 + 0.245, x0 + 0.265, y, z - 0.005, 0.088, 0.088, 8), CYAN, emissive=True)            # glow ring on the collar
+    for k in range(5):                                                                                       # saw-tooth cone bit
+        xa = x0 + 0.27 + 0.06 * k
+        t0, t1 = 1 - k / 5.2, 1 - (k + 1) / 5.2
+        V, F = cylx_vf(0.0, 0.06, 0.0, 0.0, 0.078 * t0, 0.078 * t1 * 0.62, 6)
+        b.add(xf(V, rx=0.5 * k, t=(xa, y, z - 0.005)), F, GREY_L if k % 2 == 0 else (92, 98, 114), centre=(xa + 0.03, y, z))
+
+
+def _miner(b: Builder, P):
+    CLOTH, CLOTH_L, CLOTH_D = (146, 108, 56), (172, 130, 70), (110, 80, 42)
+    VEST, TROUSER_M, BOOT_M = (54, 46, 42), (46, 48, 56), (66, 50, 42)
+    FACE, FACE_D, HAND = (226, 162, 124), (92, 72, 66), (212, 138, 108)
+    for sy in (-0.078, 0.078):                                                                              # big boots and short legs
+        b.add(*box_vf(0.035, sy, 0.0, 0.215, 0.12, 0.1), _jit(BOOT_M, 0.05, 3))
+        b.add(*box_vf(0.045, sy, 0.0, 0.23, 0.13, 0.025), (34, 28, 26))                                     # sole
+        b.add(*box_vf(0.0, sy, 0.1, 0.1, 0.1, 0.14), TROUSER_M)
+    b.add(*taper_vf(0, 0, 0.22, 0.105, 0.15, 0.1, 0.14, 0.24), _jit(CLOTH, 0.04, 2))                       # jacket
+    b.add(*box_vf(0.075, 0, 0.235, 0.05, 0.17, 0.2), VEST)                                                  # vest showing in the front
+    for sy in (-1, 1):
+        b.add(*box_vf(0.085, sy * 0.115, 0.25, 0.04, 0.085, 0.07), CLOTH_L)                                 # chest pockets... lower
+        b.add(*box_vf(0.085, sy * 0.115, 0.34, 0.04, 0.085, 0.07), CLOTH_L)
+        b.add(*box_vf(0.075, sy * 0.075, 0.385, 0.05, 0.05, 0.07), CLOTH_L)                                 # open lapels
+    b.add(*box_vf(0.0, 0, 0.215, 0.215, 0.3, 0.035), (44, 36, 32))                                         # belt
+    b.add(*box_vf(0.108, 0, 0.218, 0.02, 0.05, 0.03), (230, 188, 70))                                      # buckle
+    b.add(*box_vf(0.0, 0, 0.45, 0.19, 0.31, 0.04), CLOTH_L)                                                # shoulders / collar
+    b.add(*box_vf(-0.095, 0, 0.26, 0.07, 0.17, 0.17), (96, 74, 52))                                        # small pack on his back
+    for sy in (-1, 1):                                                                                       # arms holding the drill
+        sh = (0.0, sy * 0.178, 0.415)
+        el = (0.03, sy * 0.2, 0.285)
+        ha = (0.17, -0.09, 0.275) if sy < 0 else (0.29, 0.098, 0.30)
+        _limb(b, sh, el, 0.09, _jit(CLOTH, 0.05, 6 + int(sy)))
+        _limb(b, el, ha, 0.085, _jit(CLOTH, 0.05, 9 + int(sy)), cuff=CLOTH_D, hand=HAND)
+    b.add(*ellipsoid_vf(0, 0, 0.575, 0.158, 0.175, 0.155, 10, 4), FACE)                                     # big head
+    for sy in (-1, 1):
+        b.add(*ellipsoid_vf(0, sy * 0.172, 0.57, 0.03, 0.025, 0.045, 6, 2), FACE)                           # ears
+        b.add(*box_vf(0.136, sy * 0.066, 0.592, 0.016, 0.042, 0.05), (248, 246, 238))                       # eyes: white
+        b.add(*box_vf(0.143, sy * 0.062, 0.598, 0.012, 0.024, 0.034), (46, 30, 24))                         # pupil, looking at the front
+        b.add(*box_vf(0.134, sy * 0.07, 0.65, 0.022, 0.066, 0.016), (60, 42, 34))                           # thick eyebrows
+        b.add(*box_vf(0.123, sy * 0.1, 0.536, 0.012, 0.05, 0.034), FACE_D)                                  # soot on the cheeks
+    b.add(*ellipsoid_vf(0.166, 0, 0.56, 0.042, 0.042, 0.04, 6, 2), (232, 134, 108))                         # big round nose
+    b.add(*box_vf(0.134, 0, 0.482, 0.02, 0.1, 0.028), (74, 36, 34))                                         # mouth
+    b.add(*box_vf(0.139, 0, 0.502, 0.012, 0.075, 0.016), (250, 246, 236))                                   # teeth
+    for sy in (-1, 1):
+        b.add(*box_vf(0.126, sy * 0.058, 0.498, 0.014, 0.022, 0.03), (74, 36, 34))                          # the corners of the grin curl up
+    HAT, HAT_D = (156, 114, 58), (116, 82, 40)
+    hz = 0.035
+    b.add(*ellipsoid_vf(0, 0, 0.665 + hz, 0.185, 0.2, 0.15, 10, 3, zmin=0.0), _jit(HAT, 0.04, 4))           # hard hat
+    b.add(*frustum_vf(0, 0, 0.665 + hz, 0.19, 0.19, 0.03, 10, cap_top=False), P["main"])                     # team-colour band
+    b.add(*frustum_vf(0, 0, 0.66 + hz, 0.205, 0.205, 0.018, 10, cap_top=True, cap_bottom=True), HAT_D)       # brim
+    b.add(*box_vf(-0.01, 0, 0.805 + hz, 0.2, 0.045, 0.02), HAT_D)                                             # ridge on top
+    b.add(*box_vf(0.195, 0, 0.71 + hz, 0.04, 0.085, 0.08), (206, 150, 52))                                   # lamp housing
+    b.add(*cylx_vf(0.215, 0.228, 0, 0.75 + hz, 0.034, 0.034, 6), (255, 190, 70), emissive=True)              # lamp glass
+    _drill_gun(b, P, 0.0, 0.30, 0.13)
+
+
 @obj_override(lambda kind, side: ([kind], side))
 def soldier(kind: str, side: int) -> Mesh:
     P = palette(side)
@@ -638,14 +729,7 @@ def soldier(kind: str, side: int) -> Mesh:
         b.add(*box_vf(-0.22, -0.06, 0.74, 0.04, 0.04, 0.04), (255, 96, 90))
         b.add(*taper_vf(0.04, 0, 0.445, 0.05, 0.13, 0.05, 0.13, 0.06), P["light"])
     elif kind == "miner":
-        _soldier(b, P, 0.3, vest=(250, 150, 36))
-        b.add(*box_vf(0.1, 0, 0.30, 0.025, 0.3, 0.035), (250, 250, 232))                                        # reflective stripes
-        b.add(*box_vf(0.1, 0, 0.38, 0.025, 0.3, 0.035), (250, 250, 232))
-        b.add(*ellipsoid_vf(0, 0, 0.66, 0.16, 0.16, 0.12, 8, 2, zmin=0.0), (255, 214, 62))                      # hard hat
-        b.add(*frustum_vf(0, 0, 0.665, 0.21, 0.21, 0.02, 9, cap_top=True), (240, 196, 50))
-        b.add(*box_vf(0.15, 0, 0.72, 0.04, 0.05, 0.04), (255, 252, 214))                                        # lamp
-        b.add(*box_vf(0.06, 0.21, 0.20, 0.04, 0.04, 0.62), (122, 84, 50))                                   # pickaxe
-        b.add(*box_vf(0.06, 0.21, 0.78, 0.34, 0.045, 0.06), METAL)
+        _miner(b, P)
     return b.mesh()
 
 
