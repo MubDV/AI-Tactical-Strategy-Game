@@ -7,6 +7,7 @@ shaded by the renderer (scene3d.py), which is what gives the chunky low-poly loo
 from __future__ import annotations
 
 import math
+import random
 from functools import lru_cache
 from typing import Callable, List, Sequence, Tuple, Union
 
@@ -264,66 +265,147 @@ def _jit(base, amount, seed):
 
 
 # ---------------------------------------------------------------- scenery
+def ico_vf(subdiv: int = 1):
+    """An icosphere (unit radius): 20 triangles, or 80 with one subdivision. The base of the rocks."""
+    t = (1 + 5 ** 0.5) / 2
+    V = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+         (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    V = [tuple(np.array(v, dtype=np.float64) / np.linalg.norm(v)) for v in V]
+    for _ in range(subdiv):
+        cache, NF = {}, []
+
+        def mid(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in cache:
+                m = (np.array(V[a]) + np.array(V[b])) / 2
+                V.append(tuple(m / np.linalg.norm(m)))
+                cache[k] = len(V) - 1
+            return cache[k]
+
+        for a, b, c in F:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            NF += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        F = NF
+    return np.array(V), F
+
+
+def rock_vf(cx, cy, cz, rx, ry, rz, seed=0, rough=0.16, flat=0.55, subdiv=1):
+    """A chunky faceted rock: an icosphere pushed about at random, with the bottom flattened (so it sits on the ground)."""
+    V, F = ico_vf(subdiv)
+    k = np.array([1.0 + rough * (hash01(int(round(v[0] * 40)), int(round(v[1] * 40)) + int(round(v[2] * 40)) * 97, seed) - 0.5) * 2 for v in V])
+    V = V * k[:, None] * np.array([rx, ry, rz])
+    V[:, 2] = np.maximum(V[:, 2], -flat * rz)
+    return V + np.array([cx, cy, cz]), F
+
+
+def chunk_vf(cx, cy, cz, rx, ry, rz, seed=0, cuts=9, flat=0.55):
+    """A boulder made the way a sculptor blocks one out: a rounded lump with flat planes cut into it, so it has a few big facets."""
+    V, F = ico_vf(1)
+    V = V.copy()
+    rnd = random.Random(seed * 7919 + 13)
+    for _ in range(cuts):
+        d = np.array([rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.35, 1.0)])
+        d /= np.linalg.norm(d)
+        h = rnd.uniform(0.60, 0.80)
+        V -= np.maximum(0.0, V @ d - h)[:, None] * d
+    V = V * np.array([rx, ry, rz])
+    V[:, 2] = np.maximum(V[:, 2], -flat * rz)
+    return V + np.array([cx, cy, cz]), F
+
+
+def _foliage(base, seed, top=0.28, spread=0.08):
+    """Leaf colour: lighter where the face points up, darker underneath, a little random from face to face."""
+    def f(n, cen, i):
+        k = 0.80 + top * max(0.0, float(n[2])) + 0.10 * float(n[0] * 0.5 + n[1] * 0.3) + (hash01(i, seed, 3) - 0.5) * 2 * spread
+        return (min(255.0, base[0] * k), min(255.0, base[1] * k), min(255.0, base[2] * k))
+    return f
+
+
 @obj_override(lambda v=0: ([f'pine_{v}', 'pine'], 1))
 def pine(variant: int = 0) -> Mesh:
-    """A stacked-cone pine like the reference: a trunk and three rounded tiers, lighter towards the top."""
+    """A stacked pine like the reference: four drooping tiers with a scalloped hem, a darker band under each, a brown trunk."""
     b = Builder()
-    trunk = (110, 74, 44)
-    b.add(*frustum_vf(0, 0, 0, 0.065, 0.055, 0.24, 6, cap_top=True), _jit(trunk, 0.08, variant))
-    greens = [(46, 112, 62), (56, 128, 64), (68, 144, 68)]
-    tiers = [(0.10, 0.36, 0.34), (0.30, 0.29, 0.31), (0.49, 0.21, 0.30)]
-    for t, ((z0, r, h), g) in enumerate(zip(tiers, greens)):
-        g = _scale(g, 0.96 + 0.05 * (variant % 3))
-        b.add(*frustum_vf(0, 0, z0, r, 0.0, h + 0.07, 8, rot=0.2 * t + 0.1 * variant), _jit(g, 0.07, variant * 5 + t))
-        b.add(*frustum_vf(0, 0, z0, r * 0.97, r * 0.74, 0.07, 8, rot=0.2 * t + 0.1 * variant), _jit(_scale(g, 0.78), 0.05, variant + t))
+    trunk = (112, 74, 44)
+    b.add(*frustum_vf(0, 0, 0, 0.07, 0.055, 0.30, 6, cap_top=True), _jit(trunk, 0.08, variant))
+    tiers = [(0.10, 0.37, 0.32), (0.26, 0.31, 0.28), (0.40, 0.24, 0.27), (0.54, 0.17, 0.33)]
+    green = (60, 130, 66)
+    lobes = 7
+    for t, (z0, r, h) in enumerate(tiers):
+        g = _scale(green, 0.94 + 0.06 * ((variant + t) % 3) / 2 + 0.03 * t)
+        rot = 0.35 * t + 0.4 * variant
+        V, F = [], []
+        for i in range(2 * lobes):                                   # hem: lobes alternate between out-and-low and in-and-high
+            a = rot + math.tau * i / (2 * lobes)
+            out = i % 2 == 0
+            rr = r * (1.0 if out else 0.84)
+            V.append((rr * math.cos(a), rr * math.sin(a), z0 + (0.0 if out else 0.045)))
+        for i in range(2 * lobes):                                   # the top edge of the band, a bit inside
+            a = rot + math.tau * i / (2 * lobes)
+            rr = r * 0.90
+            V.append((rr * math.cos(a), rr * math.sin(a), z0 + 0.09))
+        V.append((0, 0, z0 + h))
+        n = 2 * lobes
+        for i in range(n):
+            j = (i + 1) % n
+            F.append((i, j, n + j, n + i))                           # the band
+        top = []
+        for i in range(n):
+            top.append((n + i, n + (i + 1) % n, 2 * n))              # the cone above the band
+        b.add(V, F, lambda nr, cen, i, g=g, s=variant * 7 + t: tuple(c * (0.72 + 0.06 * hash01(i, s, 5)) for c in g), centre=(0, 0, z0 - 0.2))
+        b.add(V, top, _foliage(g, variant * 11 + t, 0.30, 0.06), centre=(0, 0, z0 - 0.2))
     return b.mesh()
 
 
 @obj_override(lambda v=0: ([f'round_tree_{v}', 'round_tree'], 1))
 def round_tree(variant: int = 0) -> Mesh:
     b = Builder()
-    b.add(*frustum_vf(0, 0, 0, 0.09, 0.07, 0.42, 6, cap_top=True), _jit((112, 78, 48), 0.08, variant))
-    leaf = (92, 164, 58)
-    b.add(*ellipsoid_vf(0, 0, 0.62, 0.40, 0.40, 0.34, 8, 3, 0.10, variant), _jit(leaf, 0.07, variant + 11))
-    b.add(*ellipsoid_vf(0.14, 0.06, 0.88, 0.28, 0.28, 0.24, 7, 3, 0.10, variant + 3), _jit(_scale(leaf, 1.08), 0.07, variant + 21))
-    b.add(*ellipsoid_vf(-0.2, -0.1, 0.8, 0.25, 0.25, 0.22, 7, 3, 0.10, variant + 5), _jit(_scale(leaf, 0.96), 0.07, variant + 31))
+    b.add(*frustum_vf(0, 0, 0, 0.10, 0.07, 0.46, 6, cap_top=True), _jit((112, 78, 48), 0.08, variant))
+    b.add(*frustum_vf(0.05, 0.02, 0.28, 0.035, 0.02, 0.28, 5, cap_top=True), _jit((104, 72, 44), 0.08, variant + 4))
+    leaf = (92, 168, 58)
+    for k, (x, y, z, rr) in enumerate(((0.0, 0.0, 0.66, 0.40), (0.20, 0.08, 0.92, 0.30), (-0.2, -0.1, 0.84, 0.28), (0.04, -0.2, 0.98, 0.22))):
+        V, F = rock_vf(x, y, z, rr, rr, rr * 0.88, seed=variant * 5 + k, rough=0.10, flat=0.7, subdiv=1 if k == 0 else 0)
+        b.add(V, F, _foliage(_scale(leaf, 0.96 + 0.05 * k), variant + k, 0.34, 0.06), centre=(x, y, z))
     return b.mesh()
 
 
 @obj_override(lambda v=0: ([f'bush_{v}', 'bush'], 1))
 def bush(variant: int = 0) -> Mesh:
     b = Builder()
-    leaf = (70, 146, 62)
-    b.add(*ellipsoid_vf(0, 0, 0.0, 0.23, 0.21, 0.19, 7, 3, 0.10, variant, zmin=0.0), _jit(leaf, 0.08, variant))
-    b.add(*ellipsoid_vf(0.12, 0.1, 0.0, 0.14, 0.14, 0.13, 6, 2, 0.1, variant + 1, zmin=0.0), _jit(_scale(leaf, 1.12), 0.08, variant + 2))
-    for i in range(3):
-        a = 1.7 * i + variant
-        b.add(*box_vf(0.17 * math.cos(a), 0.15 * math.sin(a), 0.14 + 0.03 * i, 0.04, 0.04, 0.04), (230, 70, 80))
+    leaf = (66, 142, 60)
+    for k, (x, y, rr) in enumerate(((0.0, 0.0, 0.23), (0.14, 0.10, 0.16), (-0.12, 0.12, 0.14))):
+        V, F = rock_vf(x, y, rr * 0.55, rr, rr, rr * 0.82, seed=variant * 3 + k, rough=0.12, flat=0.55, subdiv=0 if k else 1)
+        b.add(V, F, _foliage(_scale(leaf, 1.0 + 0.08 * k), variant + k, 0.38, 0.07), centre=(x, y, rr * 0.55))
+    for i in range(2):
+        a = 2.4 * i + variant
+        b.add(*box_vf(0.17 * math.cos(a), 0.15 * math.sin(a), 0.15 + 0.03 * i, 0.035, 0.035, 0.035), (232, 74, 86))
     return b.mesh()
 
 
 @obj_override(lambda v=0, moss=True: ([f"boulder_{'moss' if moss else 'plain'}_{v}", f"boulder_{'moss' if moss else 'plain'}", 'boulder' if moss else 'boulder_plain'], 1))
 def boulder(variant: int = 0, moss: bool = True) -> Mesh:
-    """A big faceted grey rock, with a grass cap on top like the reference."""
+    """A big faceted grey rock like the reference: a few large planes, lighter on top, with a grass cap when `moss`."""
     b = Builder()
-    stone = (152, 148, 146)
-    cap = (110, 168, 66)
+    stone, cap = (172, 168, 166), (112, 170, 66)
+    V, F = chunk_vf(0, 0, 0.30, 0.54, 0.49, 0.50, seed=variant * 13 + 2)
 
     def col(n, cen, i):
-        if moss and n[2] > 0.72 and cen[2] > 0.5:
-            return _scale(cap, 0.94 + 0.12 * hash01(i, variant, 9))
-        k = 0.86 + 0.28 * hash01(i, variant, 4)
-        return (stone[0] * k, stone[1] * k * 0.99, stone[2] * k * 1.02)
+        if moss and n[2] > 0.70 and cen[2] > 0.5:
+            return _scale(cap, 0.92 + 0.14 * hash01(i, variant, 9))
+        key = (int(round(n[0] * 3)), int(round(n[1] * 3)), int(round(n[2] * 3)))                 # coplanar faces share one colour
+        k = 0.84 + 0.18 * max(0.0, float(n[2])) + 0.05 * float(n[0]) + (hash01(key[0] + 7, key[1] + 11, variant * 31 + key[2]) - 0.5) * 0.14
+        return (stone[0] * k, stone[1] * k * 0.99, stone[2] * k * 0.98)
 
-    b.add(*ellipsoid_vf(0, 0, 0.30, 0.50, 0.46, 0.50, 8, 3, 0.16, variant, zmin=-0.62), col)
+    b.add(V, F, col, centre=(0, 0, 0.25))
     return b.mesh()
 
 
 @obj_override(lambda v=0: ([f'pebble_{v}', 'pebble'], 1))
 def pebble(variant: int = 0) -> Mesh:
     b = Builder()
-    stone = (150, 146, 144)
-    b.add(*ellipsoid_vf(0, 0, 0.0, 0.11, 0.09, 0.07, 6, 2, 0.2, variant, zmin=0.0), _jit(stone, 0.12, variant))
+    stone = (156, 152, 154)
+    V, F = rock_vf(0, 0, 0.0, 0.12, 0.095, 0.075, seed=variant + 30, rough=0.12, flat=0.0, subdiv=0)
+    b.add(V, F, _foliage(stone, variant, 0.30, 0.08), centre=(0, 0, 0.0))
     return b.mesh()
 
 
@@ -376,34 +458,100 @@ def tuft(variant: int = 0) -> Mesh:
 
 
 # ---------------------------------------------------------------- the cabin (headquarters)
+def _wall_vf(p0, p1, z0, z1, nx, nz):
+    """A vertical wall strip from (x, y) p0 to p1, cut into nx by nz blocks (so every block can have its own colour)."""
+    V, F = [], []
+    for j in range(nz + 1):
+        for i in range(nx + 1):
+            t = i / nx
+            V.append((p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, z0 + (z1 - z0) * j / nz))
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            F.append((a, a + 1, a + nx + 2, a + nx + 1))
+    return V, F
+
+
 @obj_override(lambda side: (['house'], side))
 def house(side: int) -> Mesh:
-    """A wooden cabin on a stone base with the door on the East side (rotate it for the other team)."""
+    """The cabin from the reference: a stone base of separate blocks, plaster between timber framing, a plank roof with swept
+    eaves and a little porch roof over the door. The door is on the East side (rotate it for the other team)."""
     b = Builder()
-    stone, plaster, wood, roof = (146, 144, 148), (226, 208, 172), (104, 68, 40), (150, 98, 54)
-    b.add(*box_vf(0, 0, 0.0, 0.90, 0.78, 0.13), _jit(stone, 0.10, 1))
-    b.add(*box_vf(0, 0, 0.13, 0.68, 0.54, 0.34), plaster)
-    for sx in (-1, 1):                                              # corner posts
+    stone, plaster, wood, plank = (158, 154, 152), (236, 220, 184), (112, 72, 44), (150, 100, 58)
+    hx, hy, bz, wz = 0.43, 0.35, 0.13, 0.33                          # half sizes of the walls, top of the stone base, wall height
+    ctr = (0.0, 0.0, 0.2)
+
+    # --- the stone base: blocks of slightly different greys on every side
+    bx, by = hx + 0.04, hy + 0.04
+    for k, (p0, p1, nx) in enumerate((((-bx, -by), (bx, -by), 6), ((bx, -by), (bx, by), 5), ((bx, by), (-bx, by), 6), ((-bx, by), (-bx, -by), 5))):
+        V, F = _wall_vf(p0, p1, 0.0, bz, nx, 1)
+        b.add(V, F, lambda n, cen, i, k=k: _scale(stone, 0.80 + 0.32 * hash01(i, k, 41)), centre=ctr)
+    b.add([(-bx, -by, bz), (bx, -by, bz), (bx, by, bz), (-bx, by, bz)], [(0, 1, 2, 3)], _scale(stone, 1.12), centre=(0, 0, 0.0))
+    det = lambda *a, **k: b.add(*a, bias=k.pop('bias', 0.14), **k)
+    # --- plaster walls and the timber frame over them
+    b.add(*box_vf(0, 0, bz, 2 * hx, 2 * hy, wz), _jit(plaster, 0.05, 2))
+    for sx in (-1, 1):
         for sy in (-1, 1):
-            b.add(*box_vf(sx * 0.34, sy * 0.27, 0.13, 0.065, 0.065, 0.37), wood)
-    b.add(*box_vf(0, 0, 0.30, 0.70, 0.56, 0.05), wood)              # tie beam
-    # gable roof along x: ridge above the middle
-    hx, hy, z0, rz = 0.50, 0.40, 0.47, 0.33
-    Vr = [(-hx, -hy, z0), (hx, -hy, z0), (hx, hy, z0), (-hx, hy, z0), (-hx, 0, z0 + rz), (hx, 0, z0 + rz)]
-    b.add(Vr, [(0, 1, 5, 4), (3, 2, 5, 4)], _jit(roof, 0.10, 2), centre=(0, 0, z0 - 0.05))
-    b.add(Vr, [(0, 3, 4), (1, 2, 5)], _scale(wood, 1.05), centre=(0, 0, z0 - 0.05))
-    b.add(*box_vf(0, 0, z0 + rz - 0.01, 1.0, 0.07, 0.05), _scale(wood, 0.9))      # ridge cap
-    b.add(*box_vf(-0.22, 0.12, z0 + 0.1, 0.12, 0.12, 0.30), stone)                # chimney
-    b.add(*box_vf(0.352, 0.0, 0.13, 0.04, 0.2, 0.28), _scale(wood, 0.8))        # door
-    b.add(*box_vf(0.356, 0.0, 0.13, 0.03, 0.14, 0.24), _scale(wood, 0.62))
-    b.add(*box_vf(0.352, 0.17, 0.24, 0.035, 0.11, 0.11), _scale(wood, 0.9))     # windows
-    b.add(*box_vf(0.356, 0.17, 0.255, 0.03, 0.075, 0.08), (70, 56, 50))
-    b.add(*box_vf(0.352, -0.17, 0.24, 0.035, 0.11, 0.11), _scale(wood, 0.9))
-    b.add(*box_vf(0.356, -0.17, 0.255, 0.03, 0.075, 0.08), (70, 56, 50))
-    b.add(*box_vf(0.0, 0.29, 0.24, 0.18, 0.035, 0.11), _scale(wood, 0.9))
-    b.add(*box_vf(0.0, 0.295, 0.255, 0.12, 0.03, 0.08), (70, 56, 50))
-    for k in range(4):                                              # stone path to the door
-        b.add(*box_vf(0.52 + 0.12 * k, 0.03 * (-1) ** k, 0.0, 0.1, 0.09, 0.025), _jit(stone, 0.12, k + 5))
+            det(*box_vf(sx * hx, sy * hy, bz, 0.075, 0.075, wz + 0.03), _jit(wood, 0.08, 3))
+    for sy in (-1, 1):
+        det(*box_vf(0.0, sy * hy, bz, 0.07, 0.07, wz), _jit(wood, 0.08, 4))                       # middle posts on the long sides
+        det(*box_vf(0.0, sy * hy, bz + wz - 0.04, 2 * hx + 0.04, 0.07, 0.05), _jit(wood, 0.08, 5))     # top rails
+        det(*box_vf(0.0, sy * hy, bz, 2 * hx + 0.04, 0.07, 0.04), _jit(wood, 0.08, 6))                 # bottom rails
+    for sx in (-1, 1):
+        det(*box_vf(sx * hx, 0.0, bz + wz - 0.04, 0.07, 2 * hy + 0.04, 0.05), _jit(wood, 0.08, 7))
+    # --- the roof: planks running down each slope, swept up at the eaves, overhanging the walls
+    z0 = bz + wz + 0.035
+    ox, oy = hx + 0.12, hy + 0.14
+    rise = 0.27
+    nplank = 9
+    rows = [(oy, z0 - 0.025), (oy * 0.72, z0 + 0.025), (oy * 0.40, z0 + rise * 0.55), (0.0, z0 + rise)]     # (distance from the ridge, height)
+    for side_y in (-1, 1):
+        V, F, C = [], [], []
+        for r, (d, zz) in enumerate(rows):
+            for i in range(nplank + 1):
+                V.append((-ox + 2 * ox * i / nplank, side_y * d, zz))
+        for r in range(len(rows) - 1):
+            for i in range(nplank):
+                a = r * (nplank + 1) + i
+                F.append((a, a + 1, a + nplank + 2, a + nplank + 1))
+        det(V, F, lambda n, cen, i: _scale(plank, 0.80 + 0.30 * hash01(i % nplank, (i // nplank) + 1, 51) + (0.06 if (i % nplank) % 2 else 0.0)),
+              centre=(0, 0, z0 - 0.2))
+    gy = oy * 0.72
+    zz = z0 - 0.04
+    for gx, flip in ((hx, 1), (-hx, -1)):                                                              # the plaster gable under the roof
+        Vg = [(gx, -hy, zz), (gx, hy, zz), (gx, hy, z0 + 0.0), (gx, oy * 0.40, z0 + rise * 0.55 - 0.035), (gx, 0.0, z0 + rise - 0.035),
+              (gx, -oy * 0.40, z0 + rise * 0.55 - 0.035), (gx, -hy, z0 + 0.0)]
+        det(Vg, [(0, 1, 2, 6), (6, 2, 3, 5), (5, 3, 4)], _jit(_scale(plaster, 0.96), 0.04, 8), centre=(0, 0, z0 - 0.2))
+    det(*box_vf(0, 0, z0 + rise - 0.015, 2 * ox + 0.02, 0.06, 0.04), _scale(wood, 0.85))             # ridge
+    prof = [(-oy, z0 - 0.025), (-oy * 0.72, z0 + 0.025), (-oy * 0.40, z0 + rise * 0.55), (0.0, z0 + rise),
+            (oy * 0.40, z0 + rise * 0.55), (oy * 0.72, z0 + 0.025), (oy, z0 - 0.025)]
+    for gx in (-ox, ox):                                                                                # the board along the edge of each gable
+        Vb = [(gx, y, z + 0.012) for y, z in prof] + [(gx, y, z - 0.05) for y, z in prof]
+        det(Vb, [(i, i + 1, i + 8, i + 7) for i in range(6)], lambda n, cen, i: _scale(wood, 0.82), double=True)
+    # --- the door and its porch roof (East side)
+    X = hx + 0.002
+    det(*box_vf(X + 0.015, 0.0, bz, 0.04, 0.27, 0.27), _scale(wood, 0.90))                            # frame
+    det(*box_vf(X + 0.030, 0.0, bz, 0.03, 0.20, 0.24), (150, 100, 62))                                # door
+    det(*box_vf(X + 0.048, 0.055, bz + 0.11, 0.015, 0.03, 0.03), (210, 180, 90))                      # handle
+    for sy in (-1, 1):
+        det(*box_vf(X + 0.17, sy * 0.15, bz, 0.04, 0.04, 0.25), _scale(wood, 0.95))                   # porch posts
+    det([(X, -0.21, bz + 0.31), (X, 0.21, bz + 0.31), (X + 0.27, 0.21, bz + 0.25), (X + 0.27, -0.21, bz + 0.25)], [(0, 1, 2, 3)],
+      lambda n, cen, i: _scale(plank, 1.0), double=True)
+    det(*box_vf(X + 0.27, 0.0, bz + 0.235, 0.025, 0.44, 0.04), _scale(wood, 0.9))
+    # --- windows: a frame, a dark pane with a bar, a sill
+    def window(cx, cy, along_x):
+        sx, sy = (0.03, 0.16) if along_x else (0.16, 0.03)
+        ex, ey = (0.012, 0.0) if along_x else (0.0, 0.012)
+        det(*box_vf(cx, cy, bz + 0.10, sx + 0.03, sy + 0.03, 0.18), _scale(wood, 0.92))
+        det(*box_vf(cx + ex, cy + ey * (1 if cy > 0 else -1), bz + 0.115, sx, sy, 0.14), (72, 66, 70))
+        det(*box_vf(cx + ex, cy + ey * (1 if cy > 0 else -1), bz + 0.18, sx * 1.2 if not along_x else sx, sy * 1.2 if along_x else sy, 0.012), _scale(wood, 0.9))
+        det(*box_vf(cx + 1.6 * ex, cy + 1.6 * ey * (1 if cy > 0 else -1), bz + 0.085, sx + 0.05 if not along_x else 0.05, sy + 0.05 if along_x else 0.05, 0.025), _scale(stone, 1.1))
+    window(hx + 0.002, 0.28, True)
+    window(hx + 0.002, -0.28, True)
+    window(-0.20, hy + 0.002, False)
+    window(0.20, -hy - 0.002, False)
+    for k in range(4):                                              # a few stepping stones to the door
+        det(*box_vf(hx + 0.38 + 0.13 * k, 0.035 * (-1) ** k, 0.0, 0.10, 0.09, 0.022), _jit(stone, 0.14, k + 5))
     return b.mesh()
 
 
