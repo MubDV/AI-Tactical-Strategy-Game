@@ -25,7 +25,7 @@ play.bat                             # Windows: double-click (or run it) to star
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 304 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 305 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 ### One-file app (no Python needed)

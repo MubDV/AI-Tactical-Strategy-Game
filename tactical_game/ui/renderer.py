@@ -31,6 +31,8 @@ from .scene3d import Batch, place, unit_parts
 from .view import View
 from .world import World, cell_xy, shadow_polygon
 
+MOVE_INTERNAL = 2.0                                         # ... and at most 2x while the camera is moving (the picture is scaled up)
+MAX_INTERNAL = 3.0                                          # never fill polygons at more than 3x the logical size (1920x1080)
 HL_STYLE = {"move": (K.HL_MOVE, 88, 235), "attack": (K.HL_ATTACK, 104, 235), "burrow": (K.HL_BURROW, 96, 235)}
 SHADOW_COL = (20, 44, 28, 120)
 SHADOW_BOX = {UnitType.TANK: (0.36, 0.5), UnitType.SNIPER: (0.17, 0.8), UnitType.SCOUT: (0.16, 0.75),
@@ -120,7 +122,8 @@ class BoardRenderer:
         ws = float(self.out_scale if ws is None else ws)
         if hq is None:
             hq = self._quality(cam)
-        wi = ws * (self.SS if hq else 1.0)                      # the scale the polygons are really filled at
+        # the scale the polygons are really filled at: capped so big windows stay fast, and lower while the camera moves
+        wi = min(ws * self.SS, MAX_INTERNAL) if hq else min(ws, MOVE_INTERNAL)
         size_o = (round(K.LOGICAL_W * ws), round(K.LOGICAL_H * ws))
         size_i = (round(K.LOGICAL_W * wi), round(K.LOGICAL_H * wi))
         key = cam.key()

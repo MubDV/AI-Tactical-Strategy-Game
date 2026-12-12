@@ -123,3 +123,17 @@ def test_the_background_draws_from_every_side_without_errors(world):
         for pitch in (10, 40, 89):
             for zoom in (0.35, 1.0, 3.0):
                 world.draw_background(surf, Camera(math.radians(yaw), math.radians(pitch), zoom, (3.0, -2.0)), 0.5, fine=bool(yaw % 90))
+
+
+def test_an_islet_behind_the_island_is_never_painted_over_it(world):
+    """Whatever the camera, an islet farther away than the island's middle goes into the layer painted before the island."""
+    for yaw in range(0, 360, 30):
+        for pitch in (10, 30, 60, 88):
+            cam = Camera(math.radians(yaw), math.radians(pitch), 1.0)
+            back, front, idyn = world._partition(cam)[2:]
+            f = np.array([-math.sin(cam.yaw), math.cos(cam.yaw)])
+            for part, xy in zip(world.islets, world.islet_xy):
+                behind = float(xy @ f) > 0.0
+                assert (part in back.parts) == behind
+                if behind:
+                    assert part not in idyn and part not in front.parts

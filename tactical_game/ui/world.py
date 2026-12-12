@@ -310,10 +310,12 @@ class World:
         di = (self.islet_xy @ f).tolist()
         back, front, idyn = Batch(), Batch(), []
         for p, t, d in zip(self.islets, ti, di):
-            if t:
+            if d > 0.0:                                             # behind the island: always painted before it, so the island hides it
+                back.add(p)
+            elif t:                                                 # in front and could overlap a unit: sorted with the units
                 idyn.append(p)
             else:
-                (back if d > 0.0 else front).add(p)
+                front.add(p)
         self._split_key, self._split = key, (bg, dyn, back, front, idyn)
         return self._split
 

@@ -53,6 +53,21 @@ def clamp_inside(x: float, y: float, margin: float = 0.25) -> Tuple[float, float
     return x * lim / r, y * lim / r
 
 
+def _tris(F, C):
+    """Split every quad into two triangles. A jittered quad is not flat, so its single normal can point the wrong way and the face
+    gets culled (a hole); a triangle is always flat. The second half is a touch darker so the facets still read."""
+    outF, outC = [], []
+    for f, c in zip(F, C):
+        if len(f) == 4:
+            a, b, d, e = f
+            outF += [(a, b, d), (a, d, e)]
+            outC += [c, tuple(v * 0.965 for v in c)]
+        else:
+            outF.append(f)
+            outC.append(c)
+    return outF, outC
+
+
 def _frame(n):
     n = np.asarray(n, dtype=np.float64)
     n = n / np.linalg.norm(n)
@@ -161,6 +176,7 @@ class Island:
                 base = tuple(TOP_NEAR[q] + (TOP_FAR[q] - TOP_NEAR[q]) * t ** 1.5 for q in range(3))
                 kk = 1.0 + (hash01(i, k, 11) - 0.5) * 0.10 + 0.04 * math.sin(i * 0.9 + k)
                 C.append(tuple(v * kk for v in base))
+        F, C = _tris(F, C)
         Cn = np.array(C)
         b.add(V, F, lambda n, cen, i: Cn[i], centre=lambda cen: np.c_[cen[:, 0], cen[:, 1], cen[:, 2] - 1.0])
         # --- the layered sides
@@ -175,6 +191,7 @@ class Island:
         for i in range(N):                                           # the tip
             F.append((bi(nb - 1, i), bi(nb - 1, i + 1), tip))
             C.append(tuple(v * (1.0 + (hash01(i, 9, 23) - 0.5) * 0.18) for v in BAND[-1]))
+        F, C = _tris(F, C)
         Cn = np.array(C)
 
         def side_col(n, cen, i):                                    # warm light bounced up from the clouds onto the underside
@@ -265,6 +282,7 @@ def make_islet(seed: int, radius: float) -> Mesh:
     for i in range(N):
         F.append((ri(len(rings) - 1, i), ri(len(rings) - 1, i + 1), tip))
         C.append((92, 90, 104))
+    F, C = _tris(F, C)
     Cn = np.array(C)
     top_n = N
     b.add(V, F, lambda n, cen, i: Cn[i], centre=lambda cen: np.c_[np.zeros(len(cen)), np.zeros(len(cen)), np.where(np.arange(len(cen)) < top_n, cen[:, 2] - 1.0, cen[:, 2])])
