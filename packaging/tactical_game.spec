@@ -13,4 +13,5 @@ a = Analysis(
     excludes=["pandas", "matplotlib", "pytest", "tkinter", "scipy", "pkg_resources", "setuptools"],   # the AI scripts use these, the game does not
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name=NAME, console=False, upx=False)
+exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name=NAME, console=False, upx=False,
+          icon=os.path.join(ROOT, "packaging", "icon.ico"))

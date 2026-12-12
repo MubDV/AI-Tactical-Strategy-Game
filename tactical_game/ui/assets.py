@@ -105,7 +105,7 @@ class AssetManager:
 
 def asset_list_text(manifest: Optional[List[dict]] = None) -> str:
     """The list of every asset with its source and licence (also written to ASSETS.md)."""
-    rows = ["# Assets", "", "Every picture and font in the game. Nothing is downloaded or installed: all of it is drawn by code at start-up.", "",
+    rows = ["# Assets", "", "Every picture and font in the game. Nothing is downloaded or installed: apart from the app icon, all of it is drawn by code at start-up.", "",
             "| Asset | What | Source | Licence |", "| --- | --- | --- | --- |"]
     for e in manifest if manifest is not None else load_manifest():
         rows.append(f"| {e['id']} | {e['what']} | {e['source']} | {e['licence']} |")

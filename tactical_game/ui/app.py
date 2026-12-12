@@ -9,6 +9,7 @@ if __package__ in (None, ""):                 # started as a plain file (e.g. a 
     raise SystemExit(_main())
 
 import argparse
+import os
 import sys
 import time
 from typing import Optional
@@ -21,7 +22,7 @@ from tactical_game.search import explain
 
 from . import constants as K
 from .art import Art
-from .assets import AssetManager
+from .assets import ASSET_DIR, AssetManager
 from .gamedata import LETTERS
 from .hud import Hud
 from .lineup_scene import LineupScene
@@ -49,6 +50,9 @@ class App:
         ai_lineup = parse_lineup(ai or "TCM") if human else None
         pygame.init()
         pygame.display.set_caption(TITLE)
+        icon_path = os.path.join(ASSET_DIR, "icon.png")
+        if os.path.isfile(icon_path):                                # before set_mode, or the pygame snake shows
+            pygame.display.set_icon(pygame.image.load(icon_path))
         self.size = (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
         self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
         self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)     # HUD and overlays (transparent)
