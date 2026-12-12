@@ -687,25 +687,26 @@ def _miner(b: Builder, P):
     b.add(*ellipsoid_vf(0, 0, 0.575, 0.158, 0.175, 0.155, 10, 4), FACE)                                     # big head
     for sy in (-1, 1):
         b.add(*ellipsoid_vf(0, sy * 0.172, 0.57, 0.03, 0.025, 0.045, 6, 2), FACE)                           # ears
-        b.add(*box_vf(0.136, sy * 0.066, 0.592, 0.016, 0.042, 0.05), (248, 246, 238))                       # eyes: white
-        b.add(*box_vf(0.143, sy * 0.062, 0.598, 0.012, 0.024, 0.034), (46, 30, 24))                         # pupil, looking at the front
-        b.add(*box_vf(0.134, sy * 0.07, 0.65, 0.022, 0.066, 0.016), (60, 42, 34))                           # thick eyebrows
-    b.add(*ellipsoid_vf(0.02, 0, 0.5, 0.1, 0.14, 0.095, 10, 3), FACE)                                       # round full jaw and chin
-    b.add(*ellipsoid_vf(0.162, 0, 0.568, 0.04, 0.046, 0.038, 6, 2), (234, 140, 114))                        # round nose
+        b.add(*box_vf(0.136, sy * 0.066, 0.575, 0.016, 0.042, 0.05), (248, 246, 238))                       # eyes: white
+        b.add(*box_vf(0.143, sy * 0.062, 0.581, 0.012, 0.024, 0.034), (46, 30, 24))                         # pupil, looking at the front
+        b.add(*box_vf(0.132, sy * 0.07, 0.627, 0.022, 0.066, 0.016), (60, 42, 34))                           # thick eyebrows
+    b.add(*ellipsoid_vf(0.02, 0, 0.48, 0.1, 0.14, 0.095, 10, 3), FACE)                                       # round full jaw and chin
+    b.add(*ellipsoid_vf(0.158, 0, 0.55, 0.04, 0.046, 0.038, 6, 2), (234, 140, 114))                        # round nose
     MOU = (74, 50, 36)
-    b.add(*box_vf(0.152, 0, 0.512, 0.03, 0.05, 0.03), MOU)                                                   # bushy moustache, centre
+    b.add(*box_vf(0.148, 0, 0.49, 0.03, 0.05, 0.03), MOU)                                                   # bushy moustache, centre
     for sy in (-1, 1):
         V, F = ellipsoid_vf(0, 0, 0, 0.04, 0.065, 0.03, 6, 2)
-        b.add(xf(V, rx=sy * 0.32, t=(0.14, sy * 0.062, 0.505)), F, _jit(MOU, 0.08, 5 + sy))                  # the two wings, drooping
-        b.add(*box_vf(0.118, sy * 0.115, 0.485, 0.022, 0.03, 0.04), MOU)                                     # curled tips
+        b.add(xf(V, rx=sy * 0.32, t=(0.136, sy * 0.062, 0.483)), F, _jit(MOU, 0.08, 5 + sy))                  # the two wings, drooping
+        b.add(*box_vf(0.112, sy * 0.113, 0.463, 0.022, 0.03, 0.04), MOU)                                     # curled tips
     HAT, HAT_D = (156, 114, 58), (116, 82, 40)
-    hz = 0.035
-    b.add(*ellipsoid_vf(0, 0, 0.665 + hz, 0.185, 0.2, 0.15, 10, 3, zmin=0.0), _jit(HAT, 0.04, 4))           # hard hat
-    b.add(*frustum_vf(0, 0, 0.665 + hz, 0.19, 0.19, 0.03, 10, cap_top=False), P["main"])                     # team-colour band
-    b.add(*frustum_vf(0, 0, 0.66 + hz, 0.205, 0.205, 0.018, 10, cap_top=True, cap_bottom=True), HAT_D)       # brim
-    b.add(*box_vf(-0.01, 0, 0.805 + hz, 0.2, 0.045, 0.02), HAT_D)                                             # ridge on top
-    b.add(*box_vf(0.195, 0, 0.71 + hz, 0.04, 0.085, 0.08), (206, 150, 52))                                   # lamp housing
-    b.add(*cylx_vf(0.215, 0.228, 0, 0.75 + hz, 0.034, 0.034, 6), (255, 190, 70), emissive=True)              # lamp glass
+    hz = -0.005                                                                                              # the hat sits snug on the head
+    ry = 0.188 / 0.172
+    b.add(*ellipsoid_vf(0, 0, 0.665 + hz, 0.172, 0.188, 0.15, 10, 3, zmin=0.0), _jit(HAT, 0.04, 4))           # hard hat
+    b.add(*frustum_vf(0, 0, 0.665 + hz, 0.177, 0.177, 0.032, 10, sy=ry, cap_top=False), P["main"])             # team-colour band
+    b.add(*frustum_vf(0, 0, 0.66 + hz, 0.2, 0.2, 0.018, 10, sy=ry, cap_top=True, cap_bottom=True), HAT_D)      # brim
+    b.add(*box_vf(-0.01, 0, 0.8 + hz, 0.2, 0.045, 0.025), HAT_D)                                              # ridge on top, sunk into the dome
+    b.add(*box_vf(0.17, 0, 0.69 + hz, 0.05, 0.085, 0.085), (206, 150, 52))                                    # lamp housing, bolted on the band
+    b.add(*cylx_vf(0.19, 0.205, 0, 0.7325 + hz, 0.034, 0.034, 6), (255, 190, 70), emissive=True)             # lamp glass
     _drill_gun(b, P, 0.0, 0.30, 0.13)
 
 
