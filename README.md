@@ -18,14 +18,14 @@ and shows a `RuleViolation` as a message. Everything follows Section 7 of the Te
 
 ```
 pip install -r requirements.txt      # pygame, numpy and pytest
-python -m tactical_game              # opens a 1280x720 window on the lineup screen
+python -m tactical_game              # opens a 1280x720 window: loading screen, then the main menu
 python -m tactical_game --human TSC --ai BMT --seed 7     # skip the lineup screen
 python launcher.py                   # easiest: works from any folder, offers to install pygame/numpy, keeps errors on screen
 play.bat                             # Windows: double-click (or run it) to start the game
 python -m tactical_game --screenshot board.png      # one frame to a PNG, no window needed
 python -m tactical_game --debug                      # check every state change in the rules; print frame times and the AI timing line
 python -m tactical_game --ply-limit 6                # end the match after 6 actions (to see the action-limit ending)
-python -m pytest -q                   # 303 tests, about 3 minutes (the AI self-play tests are the slow ones)
+python -m pytest -q                   # 311 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
 ### One-file app (no Python needed)
@@ -43,6 +43,8 @@ Python 3.11 or newer, pygame 2.5 or newer.
 
 | Input | Action |
 | --- | --- |
+| Main menu: PLAY or Enter / Space; QUIT | PLAY opens the lineup screen (a click or Enter skips the loading screen) |
+| Gear button (top right of a match) | Pause menu: RESUME, RESTART, EXIT TO MAIN MENU. Esc or the gear closes it; the AI waits while it is open |
 | Lineup screen: click cards or keys 1 to 5 | Pick 3 units (click order = spawn slot); right-click or Backspace undoes; Enter or the button starts |
 | Click your unit, or keys 1 to 3 | Select it; green = move, red = attack target, purple = burrow landing (all from `rules.legal_actions`) |
 | Click a highlighted cell | Play that action (move, attack or burrow). Then the AI answers |
@@ -67,6 +69,8 @@ Python 3.11 or newer, pygame 2.5 or newer.
 | M1 window, logical surface, letterbox, clock | `ui/app.py`, `ui/scaling.py` | `tests/test_scaling.py`: round trip for 7 window sizes, clicks on the black bars are rejected |
 | M2 projection and picking | `ui/camera.py`, `ui/projection.py` | `tests/test_projection.py` and `tests/test_camera.py`: all 64 cells round trip at every camera angle, points just inside each tile corner, outside points give None, painter order, N/E/S/W directions on screen, zoom and pan keep the models the same shape |
 | M3 board from the real state | `ui/gamedata.py`, `ui/renderer.py`, `ui/world.py`, `ui/models.py`, `ui/scene3d.py` | `tests/test_smoke.py`, `tests/test_3d.py`: six units in the final spawn slots, a frame draws, every model is well formed and draws in both team colours, screenshots work |
+| Loading screen and main menu | `ui/menu_scene.py` | `tests/test_menu.py`: loading leads to the menu, PLAY leads to the lineup, QUIT closes the app |
+| Pause menu (gear) | `ui/pause_menu.py`, `ui/match_scene.py` | `tests/test_pause.py`: resume, game keys ignored while open, Esc, restart, exit to menu |
 | Q4 lineup screen | `ui/lineup_scene.py` | `tests/test_smoke.py`: pick order, 4th pick refused, seed typing, difficulty, start |
 | M4 selection, highlights and playing actions | `ui/match_scene.py` | `tests/test_match_flow.py`: every highlight is a legal action, a click plays exactly `rules.apply_action`, illegal actions are refused, the state is never changed by the UI |
 | Q7 input flow (move, attack, burrow, airstrike aim, pass) | `ui/match_scene.py` | `tests/test_match_flow.py`: airstrike centres equal `rules.airstrike_centres`, escape leaves the aim, clicks are ignored while the AI thinks |
@@ -106,7 +110,9 @@ tactical_game/
     renderer.py        draws the 3D picture (props and units sorted together), ground highlights and shadows, HP bars, floating text
     hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
     view.py            hover, selection, slide animation, floating text
-    app.py             window, main loop, scene switch (lineup -> match), screenshot mode
+    app.py             window, main loop, scene switch (loading -> menu -> lineup -> match), screenshot mode
+    menu_scene.py      the loading screen and the animated main menu (the logo is assets/logo.png)
+    pause_menu.py      the gear's menu: resume, restart, exit to main menu
     lineup_scene.py    Q4: pick 3 units, seed, difficulty, start
     match_scene.py     the board, HUD and camera on a real GameState; clicks become actions
     controller.py      owns the state, plays actions through rules.py, runs the AI's turn, describes what happened

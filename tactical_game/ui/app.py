@@ -1,4 +1,4 @@
-"""Window, main loop and the scene switch (lineup -> match)."""
+"""Window, main loop and the scene switch (loading -> menu -> lineup -> match)."""
 from __future__ import annotations
 
 if __package__ in (None, ""):                 # started as a plain file (e.g. a Run button): make the package importable
@@ -27,6 +27,7 @@ from .gamedata import LETTERS
 from .hud import Hud
 from .lineup_scene import LineupScene
 from .match_scene import MatchScene
+from .menu_scene import LoadingScene
 from .renderer import BoardRenderer
 from .scaling import Viewport, compute_viewport, window_to_logical
 
@@ -204,6 +205,9 @@ class App:
         over = self.logical
         if over.get_size() != (w, h):
             over = pygame.transform.scale(over, (w, h))                      # nearest neighbour: keeps pixels sharp
+        draw_top = getattr(self.scene, "draw_top", None)
+        if draw_top is not None:                          # the logo: drawn at this size, so it stays sharp
+            draw_top(out, w / K.LOGICAL_W, self.now())
         out.blit(over, (0, 0))
         return out
 
@@ -289,5 +293,7 @@ def main(argv=None):
     if args.screenshot:
         app.screenshot(args.screenshot)
         return 0
+    if not args.human:
+        app.change_scene(LoadingScene(app))          # loading screen and main menu come before the lineup
     app.run()
     return 0

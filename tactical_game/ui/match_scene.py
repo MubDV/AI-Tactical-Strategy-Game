@@ -16,6 +16,7 @@ from tactical_game.pathfinding import reachable_cells
 from tactical_game.state import GameState
 
 from . import constants as K
+from . import pause_menu
 from . import projection as P
 from .controller import MatchController, Played, describe, result_text
 from .gamedata import NAMES, cell_of, position_of
@@ -46,6 +47,7 @@ class MatchScene:
         self.over_at: Optional[float] = None
         self._stall_shown: Optional[str] = None
         self.view = View()
+        self.paused = False                                         # the gear's menu is open
         self.rig = CameraRig()                                      # the free camera: drag to pan, right-drag to orbit, wheel to zoom
         self._drag = None                                           # the mouse press that may turn into a drag (or stay a click)
         self._cam_last = None
@@ -64,7 +66,8 @@ class MatchScene:
         """Moves the shared camera a little towards its target (called once per frame)."""
         dt = 0.0 if self._cam_last is None else max(0.0, min(0.1, now - self._cam_last))
         self._cam_last = now
-        self._camera_keys(dt)
+        if not self.paused:
+            self._camera_keys(dt)
         P.set_camera(self.rig.update(dt))
 
     def _camera_keys(self, dt: float):
@@ -94,6 +97,8 @@ class MatchScene:
         the right button dragged orbits and tilts. A press that barely moves is an ordinary click (left: select or act, right:
         cancel), played when the button comes up. Returns True when the event was used up."""
         rig = self.rig
+        if self.paused:                                             # clicks go straight to the menu
+            return False
         if e.type == pygame.MOUSEWHEEL:
             rig.zoom(WHEEL_STEP ** e.y)
             return True
@@ -131,12 +136,17 @@ class MatchScene:
         self.ctl.close()
         self.ctl = MatchController(self.human_lineup, self.ai_lineup, self.seed, self.difficulty)
         self.over_at = None
+        self.paused = False
         self.view = View()
         self.view.say("Position reset.", self.app.now())
 
     def to_lineup(self):
         from .lineup_scene import LineupScene
         self.app.change_scene(LineupScene(self.app, list(self.human_lineup), str(self.seed) if self.seed else "", self.difficulty))
+
+    def to_menu(self):
+        from .menu_scene import MenuScene
+        self.app.change_scene(MenuScene(self.app))                  # closes this match (change_scene calls close)
 
     # ---------------------------------------------------------------- selection and highlights
     def human_units(self):
@@ -275,6 +285,18 @@ class MatchScene:
         now = self.app.now()
         pt = (int(lx), int(ly))
         hud = self.app.hud
+        if self.paused:
+            key = pause_menu.hit(pt)
+            if key == "resume" or pause_menu.GEAR_RECT.collidepoint(pt):
+                self.paused = False
+            elif key == "restart":
+                self.restart()
+            elif key == "menu":
+                self.to_menu()
+            return
+        if pause_menu.GEAR_RECT.collidepoint(pt) and not self.rig.hud_hidden:
+            self.paused, self._drag = True, None
+            return
         if self.ctl.over and self._result_visible(now):
             key = self.result_pane.hit(pt)
             if key == "again":
@@ -303,6 +325,8 @@ class MatchScene:
             self.click_cell(cell)
 
     def handle_right_click(self):
+        if self.paused:
+            return
         if self.view.mode == "airstrike":
             self.aim_airstrike()
         elif self.view.selected:
@@ -315,6 +339,11 @@ class MatchScene:
             self.select(humans[i].id)
 
     def handle_key(self, e) -> bool:
+        if self.paused:
+            if e.key == pygame.K_ESCAPE:
+                self.paused = False
+                return True
+            return e.key not in (pygame.K_i, pygame.K_F1, pygame.K_F11, pygame.K_F12)    # the window keys still work
         if self.ctl.over and self._result_visible(self.app.now()):
             if e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_r):
                 self.restart()
@@ -400,14 +429,19 @@ class MatchScene:
         app = self.app
         self.update_camera(now)
         self.view.prune(now)
-        self.update(now)
+        if not self.paused:
+            self.update(now)                                        # the AI does not move while the menu is open
         app.hud.hud_hidden = self.rig.hud_hidden
-        self.view.hover = self.hover_cell()
+        self.view.hover = None if self.paused else self.hover_cell()
         app.renderer.draw(dst, self.state, self.view, now)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
         if self.rig.hud_hidden:                                          # clean picture for recording
             app.hud.hidden_note(dst, now - self.rig.hud_hidden_at)
             return
-        app.hud.draw(dst, self.state, self.view, mouse, now, app.mouse_down)
+        app.hud.draw(dst, self.state, self.view, None if self.paused else mouse, now, app.mouse_down)
         if self.ctl.over and self._result_visible(now):
-            self.result_pane.draw(dst, app.hud, self.state.result, self.state, mouse, app.mouse_down, now)
+            self.result_pane.draw(dst, app.hud, self.state.result, self.state, None if self.paused else mouse, app.mouse_down, now)
+        if self.paused:
+            pause_menu.draw(dst, app.hud, mouse)
+        if self.paused or (mouse is not None and pause_menu.GEAR_RECT.collidepoint(mouse)):
+            app.hud._gear(dst, 620, 14, now, K.ACCENT)

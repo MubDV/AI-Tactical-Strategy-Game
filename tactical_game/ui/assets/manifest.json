@@ -88,6 +88,14 @@
       "file": "icon.png",
       "source": "supplied by the team (team logo)",
       "licence": "the team's own logo"
+    },
+    {
+      "id": "logo",
+      "kind": "scene",
+      "what": "the logo on the main menu",
+      "file": "logo.png",
+      "source": "supplied by the team (team logo)",
+      "licence": "the team's own logo"
     }
   ]
 }

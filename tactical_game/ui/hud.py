@@ -54,8 +54,10 @@ class Hud:
             s = new_surface(w + 1, h + 1)
             pygame.draw.rect(s, (0, 0, 6, 110), (1, 1, w, h), border_radius=4)
             pygame.draw.rect(s, (*K.PANEL, alpha), (0, 0, w, h), border_radius=4)
-            for i in range(9):                                                       # soft light at the top
-                pygame.draw.line(s, (120, 150, 230, 16 - i * 2), (3, 1 + i), (w - 4, 1 + i))
+            light = new_surface(w + 1, h + 1)                                        # soft light at the top, blended on:
+            for i in range(9):                                                       # drawing straight on `s` would make
+                pygame.draw.line(light, (120, 150, 230, 16 - i * 2), (3, 1 + i), (w - 4, 1 + i))    # the panel see-through
+            s.blit(light, (0, 0))
             pygame.draw.rect(s, (*K.PANEL_EDGE, 255), (0, 0, w, h), 1, border_radius=4)
             pygame.draw.line(s, (*K.PANEL_EDGE_DIM, 255), (3, 2), (w - 4, 2))
             if title:
@@ -145,8 +147,7 @@ class Hud:
             if filled:
                 pygame.draw.rect(dst, (255, 255, 255, 80), (px + k * 7, 16, 6, 1))
 
-    def _gear(self, dst, cx, cy, now):
-        col = DIM
+    def _gear(self, dst, cx, cy, now, col=DIM):
         for k in range(8):
             a = k * math.pi / 4
             pygame.draw.line(dst, col, (cx + math.cos(a) * 4, cy + math.sin(a) * 4), (cx + math.cos(a) * 7, cy + math.sin(a) * 7), 2)

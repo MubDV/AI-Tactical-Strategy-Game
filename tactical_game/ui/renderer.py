@@ -169,11 +169,11 @@ class BoardRenderer:
 
     _yaw_t_menu = 0.0
 
-    def draw_backdrop(self, now: float):
+    def draw_backdrop(self, now: float, zoom: float = 0.62, centre=None):
         """The menus: the bare meadow seen from a slowly circling camera."""
         from .camera import Camera
         self._yaw_t_menu = now
-        cam = Camera(math.radians(30.0) + now * 0.06, math.radians(24.0), 0.62, (0.0, 0.0))
+        cam = Camera(math.radians(30.0) + now * 0.06, math.radians(24.0), zoom, (0.0, 0.0), centre=centre)
         self.world_surf = self.render_world(self.out_scale, cam, empty=True)
         return self.world_surf
 
