@@ -11,8 +11,8 @@ attack_targets is the ONE place that knows who can hit whom.
 The rules, the UI highlights and the AI's safety score all call it,
 so they can never disagree.
 
-There is no line of sight: walls and units in between never block an attack.
-Walls only block movement.
+Walls (boulders) block movement and normal attacks: a hit needs a clear line from the attacker
+to the target (shot_blocked). Units in between never block, and an airstrike comes from above.
 
 Import order stays one way:  domain -> config -> board -> state -> pathfinding -> rules
 """
@@ -36,6 +36,25 @@ PLY_LIMIT = GameConfig.PLY_LIMIT
 _ALL_DIRECTIONS = (Direction.N, Direction.E, Direction.S, Direction.W)
 
 
+def shot_blocked(board: Board, start: Position, end: Position) -> bool:
+    """True when a wall stands between two cells.
+
+    The line from the centre of `start` to the centre of `end` must not cross a wall's square.
+    Only touching its corner does not block. Everything is counted in half cells, so whole numbers.
+    """
+    dr, dc = end.row - start.row, end.col - start.col
+    for row in range(min(start.row, end.row), max(start.row, end.row) + 1):
+        for col in range(min(start.col, end.col), max(start.col, end.col) + 1):
+            if board.terrain_at(Position(row, col)) != Terrain.WALL:
+                continue
+            # which side of the line each corner of the wall's square is on
+            sides = [dc * (2 * (row - start.row) + i) - dr * (2 * (col - start.col) + j)
+                     for i in (-1, 1) for j in (-1, 1)]
+            if min(sides) < 0 < max(sides):
+                return True
+    return False
+
+
 def attack_targets(state: GameState, unit_id: str) -> list:
     """Positions of the enemy units this unit could hit right now, sorted by (row, col).
 
@@ -43,6 +62,7 @@ def attack_targets(state: GameState, unit_id: str) -> list:
     Sniper : any enemy at Manhattan distance 1 to its range.
     Scout, Miner, Bomber missile : straight lines in the four directions,
              as far as the unit's attack_range (1 for Scout and Miner, 2 for Bomber).
+    A wall in the way blocks the hit, for every unit.
     """
     unit = state.unit(unit_id)
     if unit is None:
@@ -56,7 +76,7 @@ def attack_targets(state: GameState, unit_id: str) -> list:
         for other in state.units:
             if other.side != unit.side:
                 distance = unit.pos.manhattan(other.pos)
-                if 1 <= distance <= reach:
+                if 1 <= distance <= reach and not shot_blocked(state.terrain, unit.pos, other.pos):
                     targets.append(other.pos)
     else:
         # Straight lines. The Tank only looks the way it faces.
@@ -68,9 +88,9 @@ def attack_targets(state: GameState, unit_id: str) -> list:
         for direction in directions:
             cell = unit.pos
             for _ in range(reach):                 # step 1, then step 2 (if reach is 2)
-                cell = cell.step(direction)        # we do NOT stop at walls or units
+                cell = cell.step(direction)        # units do not stop the shot, walls do
                 enemy = state.unit_at(cell)
-                if enemy is not None and enemy.side != unit.side:
+                if enemy is not None and enemy.side != unit.side and not shot_blocked(state.terrain, unit.pos, cell):
                     targets.append(cell)
 
     targets.sort(key=lambda pos: (pos.row, pos.col))
