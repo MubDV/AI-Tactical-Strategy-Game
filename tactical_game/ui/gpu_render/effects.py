@@ -121,12 +121,9 @@ class Effects:
     def tracer(self, a, b, t, dur, width=0.030, length=0.55, colour=(3.6, 2.4, 0.8), arc=0.0):
         self.bolts.append(Bolt(a, b, t, dur, width, length, (*colour, 1.0), arc))
 
-    def beam(self, a, b, t, life, width, colour, arc=0.0):
-        """A line that stays for a moment and thins away (the sniper's shot). With an arc it is drawn in short pieces."""
-        path = Bolt(a, b, t, life, 0, 0, None, arc)
-        n = 14 if arc else 1
-        for i in range(n):
-            self.beams.append((path.at(i / n), path.at((i + 1) / n), t, life, width, colour))
+    def beam(self, a, b, t, life, width, colour):
+        """A line that stays for a moment and thins away (the sniper's shot)."""
+        self.beams.append((np.array(a, float), np.array(b, float), t, life, width, colour))
 
     def trail(self, a, b, t, dur, arc=0.0, n=22):
         """Smoke left behind along a rocket's path."""
