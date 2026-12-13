@@ -137,7 +137,7 @@ vec3 board_fx(vec3 c, vec2 p, float strength) {
         int flags = int(u_mark[i].w + 0.5);
         vec3 team = lin(ai ? vec3(0.95, 0.28, 0.22) : vec3(0.24, 0.55, 1.0));
         vec3 line = (flags & 2) != 0 ? lin(vec3(1.0, 0.18, 0.12)) * (1.4 + 1.6 * pulse) : team * 1.9;
-        float d = ai ? (abs(q.x) + abs(q.y)) - 0.46 : length(q) - 0.385;     // you: a ring; the AI: a diamond
+        float d = length(q) - 0.385;                                         // a ring for both: blue yours, red the AI's
         paint(c, team * 0.9, (1.0 - smoothstep(-aa, aa, d)) * 0.20 * strength);
         paint(c, team * 0.12, band(d, 0.040, aa) * 0.75 * strength);         // a dark lip, so it reads on any grass
         paint(c, line, band(d, 0.020, aa) * strength);

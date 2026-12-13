@@ -188,6 +188,8 @@ class Scene:
                 cx, cy, size = x - 0.20, y + 0.22, 0.62
             self.add("cabin", M.cabin(), cx, cy, 0, size, yaw)
             px, py = cx - 0.44, cy + 0.22                                     # taller than the roof, on the far side of it
+            if self.game:                                                     # inside the base's own cell
+                px, py = x - 0.36, y - 0.36
             self.add("pole", M.flag_pole(), px, py, 0, 1.30)
             name = "flag_blue" if side < 0 else "flag_red"
             if self.mode == "island":

@@ -21,7 +21,7 @@ from .. import projection as P
 from ..art import team_palette
 from ..camera import Camera
 from ..cpu_render.renderer import BoardRenderer, _facing_yaw, _turn, hp_color
-from ..gamedata import BASES, MAX_HP, airstrike_area, cell_of
+from ..gamedata import BASES, MAX_HP, WALLS, airstrike_area, cell_of
 from ..gfx import new_surface
 from ..scaling import compute_viewport
 from . import scene as S
@@ -36,6 +36,7 @@ QUALITIES = ("low", "medium", "high")
 KINDS = {UnitType.TANK: "tank", UnitType.SNIPER: "sniper", UnitType.SCOUT: "scout", UnitType.BOMBER: "bomber",
          UnitType.MINER: "miner"}
 PAINT = {Side.HUMAN: "blue", Side.AI: "red"}
+BOULDER_REACH, BOULDER_TOP = 0.50, 0.95      # how wide a boulder is in tiles, and the height a shot passes over it
 SIZE = {"tank": 0.98, "sniper": 1.05, "scout": 1.05, "bomber": 1.05, "miner": 1.05}
 HEAD = {"tank": 1.06, "sniper": 0.84, "scout": 1.04, "bomber": 0.94, "miner": 0.94}      # where the health bar sits
 TILE_MOVE, TILE_ATTACK, TILE_BURROW, TILE_STRIKE, TILE_BLAST = 1, 2, 3, 4, 5
@@ -340,14 +341,27 @@ class GpuBoard(BoardRenderer):
                 fx.blast(self._world(cell_of(hit.unit.pos)), now + delay + 0.05, 0.9)
         return delay
 
+    def _lift(self, start, aim):
+        """How much a shot from `start` to `aim` has to arc to clear the boulders under it (0 when none is in the way)."""
+        lift = 0.0
+        for cell in WALLS:
+            rock = self._world(cell)[:2]
+            for i in range(1, 40):
+                k = i / 40
+                p = start + (aim - start) * k
+                if math.hypot(*(p[:2] - rock)) < BOULDER_REACH:
+                    lift = max(lift, (BOULDER_TOP - p[2]) / (4.0 * k * (1.0 - k)))
+        return min(lift, 2.0)
+
     def _shot(self, utype, start, ahead, aim, ground, t):
         """One unit's attack from `start` to `aim`, leaving at time `t`. Returns when it arrives."""
         fx = self.fx
         side = np.array((-ahead[1], ahead[0], 0.0))
+        lift = self._lift(start, aim)
         if utype == UnitType.TANK:
             land = t + 0.14
             fx.muzzle(start, ahead, t, 1.7)
-            fx.tracer(start, aim, t, 0.14, 0.050, 0.7)
+            fx.tracer(start, aim, t, 0.14, 0.050, 0.7, arc=lift)
             fx.hit(aim, land, 1.3)
             fx.dust(ground, land, 10, 0.14, 1.5)
             fx.ring(ground, land, 0.75)
@@ -356,8 +370,8 @@ class GpuBoard(BoardRenderer):
         elif utype == UnitType.SNIPER:
             land = t + 0.05
             fx.muzzle(start, ahead, t, 1.0)
-            fx.beam(start, aim, t, 0.42, 0.022, (2.6, 2.3, 1.6))
-            fx.tracer(start, aim, t, 0.06, 0.040, 1.2, (4.0, 3.4, 2.0))
+            fx.beam(start, aim, t, 0.42, 0.022, (2.6, 2.3, 1.6), arc=lift)
+            fx.tracer(start, aim, t, 0.06, 0.040, 1.2, (4.0, 3.4, 2.0), arc=lift)
             fx.hit(aim, land, 0.95)
             fx.shake(land, 1.5, 0.15)
         elif utype == UnitType.SCOUT:
@@ -370,8 +384,8 @@ class GpuBoard(BoardRenderer):
             land = t + 0.34
             fx.muzzle(start, ahead, t, 1.2)
             fx.smoke(start - ahead * 0.55, t, 8, 0.09, (0.45, 0.40, 0.33), 0.55, 0.25, 0.6, 0.8)    # back blast
-            fx.tracer(start, aim, t, 0.34, 0.050, 0.28, (3.8, 1.7, 0.5), arc=0.30)
-            fx.trail(start, aim, t, 0.34, arc=0.30)
+            fx.tracer(start, aim, t, 0.34, 0.050, 0.28, (3.8, 1.7, 0.5), arc=max(0.30, lift))
+            fx.trail(start, aim, t, 0.34, arc=max(0.30, lift))
             fx.blast(ground, land, 0.75)
         else:                                                   # the miner's drill, up close
             land = t + 0.22

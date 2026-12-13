@@ -84,14 +84,10 @@ class Hud:
 
     def side_icon(self, dst, side: Side, cx: int, cy: int, r: int = 5):
         P = team_palette(side)
-        if side == Side.HUMAN:
-            pygame.draw.circle(dst, P["deep"], (cx, cy), r + 1)
-            pygame.draw.circle(dst, P["main"], (cx, cy), r)
-            pygame.draw.circle(dst, P["light"], (cx, cy), r, 1)
-            pygame.draw.circle(dst, P["deep"], (cx, cy), max(1, r - 3))
-        else:
-            for rr, col in ((r + 2, P["deep"]), (r + 1, P["main"]), (r - 1, P["deep"])):
-                pygame.draw.polygon(dst, col, [(cx, cy - rr), (cx + rr, cy), (cx, cy + rr), (cx - rr, cy)])
+        pygame.draw.circle(dst, P["deep"], (cx, cy), r + 1)
+        pygame.draw.circle(dst, P["main"], (cx, cy), r)
+        pygame.draw.circle(dst, P["light"], (cx, cy), r, 1)
+        pygame.draw.circle(dst, P["deep"], (cx, cy), max(1, r - 3))
 
     # ---------------------------------------------------------------- top bar
     def top_bar(self, dst, state: GameState, view: View, now: float):
@@ -177,7 +173,7 @@ class Hud:
         self.text(dst, "You (ring)", 30, y + 1, TXT)
         y += 12
         self.side_icon(dst, Side.AI, 17, y + 4, 4)
-        self.text(dst, "AI (diamond)", 30, y + 1, TXT)
+        self.text(dst, "AI (ring)", 30, y + 1, TXT)
         y += 12
         pygame.draw.polygon(dst, K.HUMAN["light"], [(18, y), (21, y + 4), (15, y + 4)])
         pygame.draw.rect(dst, K.HUMAN["light"], (17, y + 4, 2, 3))
@@ -218,8 +214,8 @@ class Hud:
     # ---------------------------------------------------------------- right column
     def right_column(self, dst, state: GameState, view: View, now: float):
         focus = self._focus_unit(state, view)
-        self._unit_card(dst, (516, 36, 118, 120), focus, state)
-        self._terrain_card(dst, (516, 160, 118, 56), view)
+        self._unit_card(dst, (516, 36, 118, 112), focus, state)
+        self._terrain_card(dst, (516, 152, 118, 64), view)
         self._ai_panel(dst, (516, 220, 118, 108), state, view, now)
 
     def _focus_unit(self, state: GameState, view: View) -> Optional[Unit]:
@@ -279,7 +275,7 @@ class Hud:
         dst.blit(self.mini[t], (x + 6, y + 18))
         self.text(dst, name, x + 40, y + 19, (255, 255, 255))
         self.text(dst, f"CELL {cell[0]},{cell[1]}", x + 40, y + 29, DIM)
-        for i, line in enumerate(font.wrap(effect, w - 14)[:2]):
+        for i, line in enumerate(font.wrap(effect, w - 14)[:3]):
             self.text(dst, line, x + 7, y + 38 + i * 9, DIM)
 
     def _ai_panel(self, dst, rect, state: GameState, view: View, now: float):

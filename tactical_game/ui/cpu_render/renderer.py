@@ -280,13 +280,10 @@ class BoardRenderer:
         L.soft_multiply(layer, shapes, max(3, int(round(1.8 * ws))), fine=fine)
 
     def _marker(self, layer, cam, ws, u: Unit, x, y, selected: bool, danger: bool):
-        """Colour-blind-safe team mark on the ground: humans a ring, the AI a diamond."""
+        """Team mark on the ground: a ring, blue for you and red for the AI."""
         Pal = team_palette(u.side)
         rr = 0.40
-        if u.side == Side.HUMAN:
-            ring = [(x + rr * math.cos(a), y + rr * math.sin(a)) for a in np.linspace(0, math.tau, 20, endpoint=False)]
-        else:
-            ring = [(x + rr * 1.1, y), (x, y + rr * 1.1), (x - rr * 1.1, y), (x, y - rr * 1.1)]
+        ring = [(x + rr * math.cos(a), y + rr * math.sin(a)) for a in np.linspace(0, math.tau, 20, endpoint=False)]
         pts = self._poly(cam, ring, 0.02, ws)
         if not pts:
             return

@@ -141,7 +141,7 @@ tests/
 
 ## Look and feel decisions
 
-* Humans stand on a circle ring and the AI on a diamond ring, so the teams differ by shape and not only by colour.
+* Every unit stands on a ring in its team colour: blue for you, red for the AI.
 * Everything on the board is a real 3D model placed in the world, never a flat picture that follows the camera. Orbiting, tilting,
   zooming or panning only moves the camera: a unit keeps its size, shape and the way it faces.
 * One fixed warm sun lights every model (flat shaded, so the low-poly facets show) and throws the soft long shadows to the lower left.
