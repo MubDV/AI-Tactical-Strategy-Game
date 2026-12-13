@@ -274,7 +274,7 @@ class Hud:
         base = is_base(cell)
         name = {Terrain.OPEN: "OPEN GROUND", Terrain.COVER: "FOREST COVER", Terrain.WALL: "ROCKS"}[t]
         effect = {Terrain.OPEN: "No effect.", Terrain.COVER: "Hits on this cell do 1 less damage.",
-                  Terrain.WALL: "Blocks movement. Attacks pass over it."}[t]
+                  Terrain.WALL: "Blocks movement and shots."}[t]
         if base is not None:
             name = "YOUR BASE" if base == Side.HUMAN else "ENEMY BASE"
             effect = "HQ on cover. Hold it 3 actions to capture."
