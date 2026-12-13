@@ -55,10 +55,10 @@ def test_tank_cannot_hit_behind():
     assert attack_targets(state, "H1") == []
 
 
-def test_no_line_of_sight_for_tank_through_wall():
-    # wall at (2,2): the Tank at (2,1) still hits the enemy at (2,3)? That is 2 cells ahead.
+def test_wall_blocks_the_tank_shot():
+    # wall at (2,2): the Tank at (2,1) cannot hit the enemy behind it at (2,3).
     state = make_state([U("H1", TANK, 2, 1, facing=E), U("A1", SCOUT, 2, 3), U("A2", MINER, 7, 7)])
-    assert attack_targets(state, "H1") == [P(2, 3)]
+    assert attack_targets(state, "H1") == []
 
 
 def test_sniper_range_cap_and_bands():

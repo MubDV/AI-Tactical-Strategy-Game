@@ -28,7 +28,7 @@ NAMES = {UnitType.TANK: "Tank", UnitType.SNIPER: "Sniper", UnitType.SCOUT: "Scou
 LETTERS = {UnitType.TANK: "T", UnitType.SNIPER: "S", UnitType.SCOUT: "C", UnitType.BOMBER: "B", UnitType.MINER: "M"}
 ATTACK_TEXT = {
     UnitType.TANK: "Hits the 1st or 2nd cell straight ahead. Turns only by moving.",
-    UnitType.SNIPER: "Hits any enemy within 5 cells. Weaker up close.",
+    UnitType.SNIPER: "Hits any enemy in sight within 5 cells. Weaker up close.",
     UnitType.SCOUT: "Hits an adjacent enemy.",
     UnitType.BOMBER: "Missile 1-2 cells in a line. One airstrike per match.",
     UnitType.MINER: "Hits an adjacent enemy. Burrows 1-2 cells.",

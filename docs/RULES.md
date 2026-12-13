@@ -7,7 +7,7 @@ over it, so the three parts can never disagree about the game.
 
 * 8x8 board, two sides (human and AI), three units each, picked from five types.
 * One **action** per turn: move, attack, burrow (Miner), airstrike (Bomber) or pass. A pass is only legal when nothing else is.
-* Walls (2,2), (2,5), (5,2), (5,5) block movement but not attacks (there is no line of sight).
+* Walls (2,2), (2,5), (5,2), (5,5) block movement and normal attacks (a hit needs a clear line; only touching a boulder's corner is fine). Airstrikes are not blocked.
 * Cover cells reduce every hit by 1 (never below 1). Both bases are cover.
 * **Capture:** a side holds when one of its units stands on the enemy base. Each of its own actions while holding adds 1; at 3 it
   scores 8 points once. Leaving the base resets the count.
