@@ -83,8 +83,8 @@ def lawn_colour(x, y):
 
 
 class Scene:
-    def __init__(self, mode="meadow", seed=11):
-        self.mode = mode
+    def __init__(self, mode="meadow", seed=11, game=False):
+        self.mode, self.game = mode, game               # game: units come from the match, not from here
         self.meshes = {}                       # name -> Geo
         self.items = {}                        # name -> list of (x, y, z, scale, yaw, r, g, b)
         self.no_shadow = set()
@@ -94,7 +94,8 @@ class Scene:
         self._board()
         if mode == "island":
             self._surroundings()
-            self._units()
+            if not game:
+                self._units()
             self._island()
         else:
             self._meadow()
@@ -170,6 +171,11 @@ class Scene:
             if p in bases:
                 continue
             x, y = world(p)
+            if self.game:                    # in the corners, so a unit can stand in the middle of the trees
+                for dx, dy, s in ((-0.33, 0.33, 0.70), (0.34, 0.34, 0.52), (-0.34, -0.33, 0.50)):
+                    self.pine(x + dx + r.uniform(-0.02, 0.02), y + dy + r.uniform(-0.02, 0.02), s)
+                self.bush(x + 0.34, y - 0.33, 0.66)
+                continue
             for dx, dy, s in ((-0.24, 0.22, 0.88), (0.24, 0.27, 0.80), (0.00, -0.02, 1.00), (0.27, -0.24, 0.74)):
                 self.pine(x + dx + r.uniform(-0.04, 0.04), y + dy + r.uniform(-0.04, 0.04), s)
             self.bush(x - 0.30, y - 0.28, 0.85)
@@ -177,7 +183,10 @@ class Scene:
             x, y = world(p)
             yaw = math.radians((70.0 if side < 0 else -6.0) if self.mode == "meadow" else (28.0 if side < 0 else -8.0))
             cx, cy = x + side * 0.06, y + 0.06
-            self.add("cabin", M.cabin(), cx, cy, 0, 1.18 if self.mode == "island" else 1.10, yaw)
+            size = 1.18 if self.mode == "island" else 1.10
+            if self.game:                    # small, at the back of its cell: the base is a place a unit stands on
+                cx, cy, size = x - 0.20, y + 0.22, 0.62
+            self.add("cabin", M.cabin(), cx, cy, 0, size, yaw)
             px, py = cx - 0.44, cy + 0.22                                     # taller than the roof, on the far side of it
             self.add("pole", M.flag_pole(), px, py, 0, 1.30)
             name = "flag_blue" if side < 0 else "flag_red"
@@ -185,9 +194,10 @@ class Scene:
                 self.add(name, M.flag(colour), px, py, 0, 1.30, HEADING)
             else:
                 self.add(name, M.flag(colour), px, py, 0.40, 0.95, REF["yaw"])
-            self.darken(cx, cy, 0.76, 0.6)
-            self.blocked.append((cx, cy, 0.44))
-            self.stone(cx + 0.42, cy - 0.44, 0.10)
+            self.darken(cx, cy, 0.76 * size / 1.18, 0.6)
+            self.blocked.append((cx, cy, 0.44 * size / 1.18))
+            if not self.game:
+                self.stone(cx + 0.42, cy - 0.44, 0.10)
 
     # ------------------------------------------------------------ the meadow round the board
     def _free(self, x, y, margin):

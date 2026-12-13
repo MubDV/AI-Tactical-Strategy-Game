@@ -1,5 +1,8 @@
 pygame>=2.5
 numpy>=1.23
+
+# optional: draws the game on the graphics card (without it the CPU renderer is used)
+moderngl>=5.10
 pytest>=7
 
 # only for the AI self-play / benchmark scripts and their tests (the game itself does not need them)

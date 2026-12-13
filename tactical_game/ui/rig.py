@@ -36,11 +36,12 @@ def _near(angle: float, ref: float) -> float:
 
 
 class CameraRig:
-    def __init__(self):
+    def __init__(self, start_zoom: float = ZOOM_START):
+        self.start_zoom = start_zoom
         self.hud_hidden = False
         self.hud_hidden_at = 0.0
         # target and current camera: yaw, pitch (radians), zoom, pan x (East), pan y (North) in tiles
-        self.tgt = [*START, 0.0, 0.0]
+        self.tgt = [YAW_ISO, PITCH_ISO, start_zoom, 0.0, 0.0]
         self.cur = list(self.tgt)
         self.settled = True
 
@@ -69,8 +70,8 @@ class CameraRig:
         self.cur = list(self.tgt)
 
     def reset(self):
-        yaw, pitch, zoom = START
-        self.tgt = [_near(yaw, self.cur[0]), pitch, zoom, 0.0, 0.0]
+        yaw, pitch, _ = START
+        self.tgt = [_near(yaw, self.cur[0]), pitch, self.start_zoom, 0.0, 0.0]
 
     def held_keys(self, dt: float, k, shift: bool):
         """Keys that are held down (`k` is pygame.key.get_pressed()); called once per frame."""

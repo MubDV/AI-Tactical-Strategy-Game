@@ -90,7 +90,8 @@ class LoadingScene(_Scene):
 
     def __init__(self, app, logo: Logo = None):
         super().__init__(app, logo)
-        self.tank = self._side_view(UnitType.TANK, 76)
+        side_view = getattr(app.renderer, "side_view", self._side_view)
+        self.tank = side_view(UnitType.TANK, 76)
 
     @staticmethod
     def _side_view(utype: UnitType, size: int) -> pygame.Surface:

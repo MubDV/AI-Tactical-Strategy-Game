@@ -126,6 +126,7 @@ class Renderer:
         self.quality = None
         self.show_units = True
         self.idle, self.fired = True, None          # idle motion on or off; when the units last fired
+        self.haze_start, self.tilt = 16.5, 0.6       # where the haze begins (tiles from the camera); blur at top and bottom
         self.plants = []
         self.set_quality(quality)
         self.size = None
@@ -151,7 +152,7 @@ class Renderer:
         else:
             kind, wrap, grain = 0, 0.15, 0.0
         anim = ANIM.get(name.removeprefix("unit_").split("_")[0], 0)
-        return dict(name=name, anim=anim, vao=main, shadow=shadow, count=len(inst), tris=len(faces) * len(inst), kind=kind, wrap=wrap,
+        return dict(name=name, anim=anim, vao=main, shadow=shadow, ins=ins, count=len(inst), tris=len(faces) * len(inst), kind=kind, wrap=wrap,
                     grain=grain)
 
     def set_quality(self, quality):
@@ -202,24 +203,39 @@ class Renderer:
             else:
                 prog[name].value = value
 
+    def _camera(self, size, view):
+        """The view-projection matrix and where the camera is."""
+        eye = view.eye()
+        return perspective(view.fov, size[0] / size[1], 0.5, 120.0) @ look_at(eye, view.target), eye
+
+    def _casters(self):
+        """Draw everything that casts a shadow into the bound shadow map."""
+        for m in self.models:
+            if m["shadow"] is not None and (self.show_units or not m["name"].startswith("unit_")):
+                m["shadow"].render(instances=m["count"])
+
+    def _shadows(self):
+        if not self.shadows_dirty:                   # nothing that casts a shadow moves much, so it is drawn once
+            return
+        self.shadow_fbo.use()
+        self.shadow_fbo.clear(depth=1.0)
+        self._set(self.p_shadow, "u_light", mat(self.light))
+        self._set(self.p_shadow, "u_time", 0.0)
+        self._casters()
+        self.shadows_dirty = False
+
+    def _after_scene(self, vp, eye, now):
+        """For things drawn over the scenery, with the same camera, before the glow (the game's units and effects)."""
+
     def render(self, target, size, view, now):
         ctx = self.ctx
         self._resize(size)
-        eye = view.eye()
-        vp = perspective(view.fov, size[0] / size[1], 0.5, 120.0) @ look_at(eye, view.target)
+        vp, eye = self._camera(size, view)
         ctx.disable(moderngl.BLEND)
         ctx.enable(moderngl.DEPTH_TEST)
         ctx.disable(moderngl.CULL_FACE)
 
-        if self.shadows_dirty:                       # nothing that casts a shadow moves much, so it is drawn once
-            self.shadow_fbo.use()
-            self.shadow_fbo.clear(depth=1.0)
-            self._set(self.p_shadow, "u_light", mat(self.light))
-            self._set(self.p_shadow, "u_time", 0.0)
-            for m in self.models:
-                if m["shadow"] is not None and (self.show_units or not m["name"].startswith("unit_")):
-                    m["shadow"].render(instances=m["count"])
-            self.shadows_dirty = False
+        self._shadows()
 
         self.msaa.use()
         self.msaa.clear(0, 0, 0, 1, depth=1.0)
@@ -243,6 +259,7 @@ class Renderer:
             self._set(p, "u_shadow", 0)
             self._set(p, "u_ao", 1)
             self._set(p, "u_shadow_taps", TAPS[self.quality])
+            self._set(p, "u_haze_start", self.haze_start)
         self.terrain.render()
         turn = 0
         for m in self.models + self.plants:
@@ -257,8 +274,11 @@ class Renderer:
             self._set(self.p_mesh, "u_kind", m["kind"])
             self._set(self.p_mesh, "u_wrap", m["wrap"])
             self._set(self.p_mesh, "u_grain", m["grain"])
+            self._set(self.p_mesh, "u_fade", m.get("fade", 0))
             m["vao"].render(instances=m["count"])
 
+        self._after_scene(vp, eye, now)
+        ctx.disable(moderngl.BLEND)
         ctx.disable(moderngl.DEPTH_TEST)
         ctx.copy_framebuffer(self.hdr, self.msaa)
         w, h = size
@@ -288,6 +308,7 @@ class Renderer:
         self.bloom_tex[0].use(1)
         self.soft_tex[1].use(2)
         self._set(self.p_final, "u_soft", 2)
+        self._set(self.p_final, "u_tilt", self.tilt)
         self._set(self.p_final, "u_tex", 0)
         self._set(self.p_final, "u_bloom", 1)
         self.quads[self.p_final].render(vertices=3)

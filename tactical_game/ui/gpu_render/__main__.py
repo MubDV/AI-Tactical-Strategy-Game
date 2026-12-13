@@ -1,4 +1,4 @@
-"""The GPU render window:  python -m tactical_game.ui.gpu_render   (not used by the game yet)."""
+"""The GPU render on its own, to look around:  python -m tactical_game.ui.gpu_render"""
 from __future__ import annotations
 
 import argparse

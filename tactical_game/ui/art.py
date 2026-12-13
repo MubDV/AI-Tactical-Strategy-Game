@@ -64,6 +64,7 @@ class Art:
             "blocked": make_highlight((255, 90, 90), 40, 200),
         }
         self._icons: Dict[tuple, pygame.Surface] = {}
+        self.render = render_unit                       # the GPU renderer puts its own here
 
     def warm_up(self):
         """Render the 3D icons once at start-up (so the HUD never stalls)."""
@@ -74,7 +75,7 @@ class Art:
     def icon(self, utype: UnitType, side: Side, size: int = 30) -> pygame.Surface:
         key = (utype, side, size)
         if key not in self._icons:
-            self._icons[key] = render_unit(utype, side, size)
+            self._icons[key] = self.render(utype, side, size)
         return self._icons[key]
 
     def unit(self, utype: UnitType, side: Side, facing: Direction = Direction.E) -> Sprite:

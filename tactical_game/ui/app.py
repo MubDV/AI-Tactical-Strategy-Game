@@ -46,20 +46,26 @@ def parse_lineup(text: str) -> tuple:
 class App:
     """The window, the main loop and the scenes (lineup -> match). Scenes draw into `self.logical`."""
 
-    def __init__(self, scale: int = 2, human: Optional[str] = None, ai: Optional[str] = None, seed: int = 0):
+    def __init__(self, scale: int = 2, human: Optional[str] = None, ai: Optional[str] = None, seed: int = 0,
+                 graphics: str = "cpu", quality: str = "high"):
+        """`graphics`: "auto" uses the graphics card if it can and the CPU renderer if not; "cpu"; "gpu" insists."""
         human_lineup = parse_lineup(human) if human else None       # bad letters fail before a window opens
         ai_lineup = parse_lineup(ai or "TCM") if human else None
+        if graphics != "cpu" and sys.platform == "win32":            # real pixels, not Windows' stretched ones
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
         pygame.init()
-        pygame.display.set_caption(TITLE)
-        icon_path = os.path.join(ASSET_DIR, "icon.png")
-        if os.path.isfile(icon_path):                                # before set_mode, or the pygame snake shows
-            pygame.display.set_icon(pygame.image.load(icon_path))
+        self._brand()                                                # before set_mode, or the pygame snake shows
         self.size = (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
-        self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
+        self.gpu = self._open_gpu(graphics)                          # None: draw with the CPU
+        if self.gpu is None:
+            self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
+        else:
+            self.window = self.gpu.surface
         self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)     # HUD and overlays (transparent)
         self.world_surface = None             # the 3D picture behind it (set by the match scene each frame)
         self.clock = pygame.time.Clock()
-        self.integer_scale = True
+        self.integer_scale = self.gpu is None                        # the GPU picture fills the window at any size
         self.fullscreen = False
         self.debug = False
         self.want_shot = False                # F12: save the next frame to screenshots/
@@ -67,11 +73,11 @@ class App:
         self._frame_ms: list = []
         self._last_ai_result = None
         self.art = Art()
+        self.renderer = self._make_renderer(quality)
         self.art.warm_up()
         self.assets = AssetManager(self.art)
         for problem in self.assets.problems:                    # Q3: name anything the manifest lists but cannot find
             print("asset warning:", problem, file=sys.stderr)
-        self.renderer = BoardRenderer(self.art)
         self.hud = Hud(self.art)
         self.viewport: Viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
         self.renderer.out_scale = max(2.0, min(3.0, self.viewport.scale))
@@ -84,6 +90,59 @@ class App:
             self.start_match(human_lineup, ai_lineup, seed)
         else:
             self.change_scene(LineupScene(self))
+
+    # ---------------------------------------------------------------- the window and the renderer
+    def _brand(self):
+        pygame.display.set_caption(TITLE)
+        icon_path = os.path.join(ASSET_DIR, "icon.png")
+        if os.path.isfile(icon_path):
+            pygame.display.set_icon(pygame.image.load(icon_path))
+
+    def _open_gpu(self, graphics):
+        if graphics == "cpu" or (graphics == "auto" and pygame.display.get_driver() in ("dummy", "offscreen")):
+            return None
+        try:
+            from .gpu_render.game import GpuWindow
+            desk = pygame.display.get_desktop_sizes()[0]
+            fit = max(1.0, min(desk[0] * 0.9 / K.LOGICAL_W, desk[1] * 0.86 / K.LOGICAL_H))
+            scale = max(self.size[0] / K.LOGICAL_W, int(fit * 2) / 2)
+            return GpuWindow((int(K.LOGICAL_W * scale), int(K.LOGICAL_H * scale)), any_card=graphics == "gpu")
+        except Exception as err:                                     # no moderngl, no OpenGL 3.3, or no card
+            self._no_gpu(err)
+            return None
+
+    def _no_gpu(self, err):
+        print(f"graphics: using the CPU renderer ({err})", file=sys.stderr)
+        pygame.display.quit()                                        # drop the OpenGL window before making a plain one
+        pygame.display.init()
+        self._brand()
+
+    def _make_renderer(self, quality):
+        if self.gpu is not None:
+            try:
+                from .gpu_render.game import GpuBoard, swatch
+                self._splash()
+                board = GpuBoard(self.art, self.gpu.ctx, quality)
+                self.art.render = board.icon
+                for name, colour in (("move", K.HL_MOVE), ("attack", K.HL_ATTACK), ("burrow", K.HL_BURROW)):
+                    self.art.hl[name] = swatch(colour)
+                print(f"graphics: {self.gpu.card}")
+                return board
+            except Exception as err:
+                self.gpu = None
+                self._no_gpu(err)
+                self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
+        return BoardRenderer(self.art)
+
+    def _splash(self):
+        """Something to look at while the island is built (a second or two)."""
+        from . import font
+        picture = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)
+        font.draw(picture, "LOADING...", (K.LOGICAL_W // 2, K.LOGICAL_H // 2 - 4), (255, 255, 255), anchor="midtop")
+        pygame.event.pump()
+        size = pygame.display.get_window_size()
+        self.gpu.compose(self.gpu.ctx.screen, size, compute_viewport(*size, False), None, picture, None, 0.0)
+        pygame.display.flip()
 
     # ---------------------------------------------------------------- scenes
     def change_scene(self, scene):
@@ -99,13 +158,20 @@ class App:
     def now(self) -> float:
         return time.perf_counter() - self.t0
 
+    def window_size(self):
+        return pygame.display.get_window_size() if self.gpu else self.window.get_size()
+
     def update_viewport(self):
-        self.viewport = compute_viewport(*self.window.get_size(), self.integer_scale)
+        self.viewport = compute_viewport(*self.window_size(), self.integer_scale)
         self.renderer.out_scale = max(2.0, min(3.0, self.viewport.scale))        # draw the world at about the window's own size
 
     # ---------------------------------------------------------------- events
     def toggle_fullscreen(self):
         self.fullscreen = not self.fullscreen
+        if self.gpu:
+            pygame.display.toggle_fullscreen()                   # keeps the OpenGL window and all that is in it
+            self.update_viewport()
+            return
         if self.fullscreen:
             self._windowed_size = self.window.get_size()
             self.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
@@ -128,7 +194,8 @@ class App:
         if e.type == pygame.QUIT:
             self.running = False
         elif e.type == pygame.VIDEORESIZE:
-            self.window = pygame.display.get_surface()
+            if not self.gpu:
+                self.window = pygame.display.get_surface()
             self.update_viewport()
         elif e.type == pygame.MOUSEBUTTONDOWN:
             if e.button == 1 and self.mouse_logical is not None:
@@ -145,6 +212,12 @@ class App:
                 self.update_viewport()
             elif e.key == pygame.K_F11:
                 self.toggle_fullscreen()
+            elif e.key == pygame.K_g and self.gpu:
+                msg = f"Graphics quality: {self.renderer.cycle_quality().upper()}"
+                print(msg, flush=True)
+                view = getattr(self.scene, "view", None)
+                if view is not None:
+                    view.say(msg, self.now())
             elif e.key == pygame.K_F1:
                 self.debug = not self.debug
             elif e.key == pygame.K_F12:
@@ -163,7 +236,7 @@ class App:
         if self.debug:
             fps = self.clock.get_fps()
             mouse = (int(self.mouse_logical[0]), int(self.mouse_logical[1])) if self.mouse_logical else None
-            lines = [f"FPS {fps:5.1f}", f"WINDOW {self.window.get_width()}x{self.window.get_height()}  SCALE {self.viewport.scale:.2f}",
+            lines = [f"FPS {fps:5.1f}", "WINDOW {}x{}  SCALE {:.2f}".format(*self.window_size(), self.viewport.scale),
                      f"MOUSE {mouse}  SCENE {type(self.scene).__name__}"]
             self.hud.debug_overlay(self.logical, lines)
 
@@ -189,6 +262,10 @@ class App:
         """The finished picture at `scale` times the logical size (or `size`): the 3D world drawn natively at that size when
         a match is on screen, with the HUD and overlays (drawn at the logical size) on top, enlarged without smoothing."""
         w, h = size or (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
+        if self.gpu:
+            board = self.renderer if self.world_surface is not None else None
+            return self.gpu.capture((w, h), compute_viewport(w, h, False), board, self.logical,
+                                    getattr(self.scene, "draw_top", None), self.now())
         out = pygame.Surface((w, h))
         if self.world_surface is not None:
             ws = self.world_surface
@@ -212,6 +289,12 @@ class App:
         return out
 
     def present(self):
+        if self.gpu:
+            board = self.renderer if self.world_surface is not None else None
+            self.gpu.compose(self.gpu.ctx.screen, self.window_size(), self.viewport, board, self.logical,
+                             getattr(self.scene, "draw_top", None), self.now())
+            pygame.display.flip()
+            return
         vp = self.viewport
         self.window.fill((4, 6, 12))
         self.window.blit(self.compose(1, (vp.w, vp.h)), (vp.x, vp.y))
@@ -276,6 +359,10 @@ def main(argv=None):
                     help="validate every state change in the rules (DEBUG_VALIDATE), print frame times and the AI timing line")
     ap.add_argument("--ply-limit", type=int, metavar="N", help="end the match after N actions instead of 200 (to test the ply-limit ending)")
     ap.add_argument("--screenshot", metavar="PNG", help="render one frame to a PNG and exit (no window needed)")
+    ap.add_argument("--cpu", action="store_true", help="draw with the CPU renderer even if there is a graphics card")
+    ap.add_argument("--gpu", action="store_true", help="draw with OpenGL, whatever the card")
+    ap.add_argument("--quality", choices=("low", "medium", "high"), default="high",
+                    help="GPU picture quality (G changes it while playing)")
     args = ap.parse_args(argv)
     if args.ply_limit is not None:
         if args.ply_limit < 1:
@@ -285,7 +372,8 @@ def main(argv=None):
     if args.debug:
         state_mod.DEBUG_VALIDATE = True
     try:
-        app = App(args.scale, args.human, args.ai, args.seed)
+        graphics = "gpu" if args.gpu else "cpu" if args.cpu or args.screenshot else "auto"
+        app = App(args.scale, args.human, args.ai, args.seed, graphics, args.quality)
     except ValueError as err:
         print("error:", err, file=sys.stderr)
         return 2

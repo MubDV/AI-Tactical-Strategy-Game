@@ -45,10 +45,12 @@ class MatchScene:
         self.ctl = controller or MatchController(human_lineup, ai_lineup, seed, difficulty)
         self.result_pane = ResultPane()
         self.over_at: Optional[float] = None
+        self._lands = 0.0                                           # when the last action's hits arrive
         self._stall_shown: Optional[str] = None
         self.view = View()
         self.paused = False                                         # the gear's menu is open
-        self.rig = CameraRig()                                      # the free camera: drag to pan, right-drag to orbit, wheel to zoom
+        start_zoom = getattr(app.renderer, "start_zoom", None)
+        self.rig = CameraRig(start_zoom) if start_zoom else CameraRig()        # the free camera: drag to pan, right-drag to orbit, wheel to zoom
         self._drag = None                                           # the mouse press that may turn into a drag (or stay a click)
         self._cam_last = None
         P.set_camera(self.rig.update(0.0))
@@ -136,6 +138,7 @@ class MatchScene:
         self.ctl.close()
         self.ctl = MatchController(self.human_lineup, self.ai_lineup, self.seed, self.difficulty)
         self.over_at = None
+        self._lands = 0.0
         self.paused = False
         self.view = View()
         self.view.say("Position reset.", self.app.now())
@@ -236,14 +239,16 @@ class MatchScene:
             uid, a, b = fx.mover
             dist = abs(a[0] - b[0]) + abs(a[1] - b[1])
             v.slides[uid] = Slide([a, b], now, min(0.45, 0.13 + 0.07 * dist))
+        lands = now + self.app.renderer.on_action(played, fx, v, now)       # shells and bombs take a moment to arrive
+        self._lands = lands
         for h in fx.hits:
             sx, sy = grid_to_screen(h.unit.pos.row, h.unit.pos.col, 1.1)
-            v.texts.append(FloatText(f"-{h.damage}", HURT if h.unit.side == Side.HUMAN else DEALT, (sx, sy - 6), now, 1.0))
-            v.flashes.append(Flash(h.unit.id, now))
+            v.texts.append(FloatText(f"-{h.damage}", HURT if h.unit.side == Side.HUMAN else DEALT, (sx, sy - 6), lands, 1.0))
+            v.flashes.append(Flash(h.unit.id, lands))
             if h.died:
-                v.ghosts.append(Ghost(h.unit, now))
+                v.ghosts.append(Ghost(h.unit, lands))
         for c in fx.strike_cells:
-            v.strikes.append(Strike(c, now))
+            v.strikes.append(Strike(c, lands))
         a = played.action
         if a.kind != ActionKind.PASS and a.unit_id:
             src = played.before.unit(a.unit_id)
@@ -406,7 +411,7 @@ class MatchScene:
 
     def update(self, now: float):
         """Let the AI's search run and play its reply when it is ready (once per frame)."""
-        played = self.ctl.update(now, animating=bool(self.view.slides))
+        played = self.ctl.update(now, animating=bool(self.view.slides) or now < self._lands)
         if played is not None:
             self.apply_effects(played, now)
             if self.view.selected:
@@ -414,7 +419,7 @@ class MatchScene:
             if self.ctl.must_pass():
                 self.view.say("You have no moves left: press PASS.", now, "warn")
         if self.ctl.over and self.over_at is None:
-            self.over_at = now
+            self.over_at = max(now, self._lands)
             self.select(None)
         v = self.view
         if self.ctl.stalled and self._stall_shown is not self.ctl.stalled:

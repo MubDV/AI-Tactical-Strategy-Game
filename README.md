@@ -28,6 +28,17 @@ python -m tactical_game --ply-limit 6                # end the match after 6 act
 python -m pytest -q                   # 311 tests, about 3 minutes (the AI self-play tests are the slow ones)
 ```
 
+### Graphics
+
+With `moderngl` installed (`pip install moderngl`) the game draws on the graphics card; without it, or with no card that can do
+OpenGL 3.3, it draws with the CPU renderer and needs only pygame and numpy.
+
+```
+python -m tactical_game                   # the graphics card if it can, the CPU if not
+python -m tactical_game --cpu             # always the CPU renderer
+python -m tactical_game --quality medium  # low, medium or high (G changes it while playing)
+```
+
 ### One-file app (no Python needed)
 
 * **Windows:** open the **Actions** tab on GitHub, run **Build Windows exe** (it also runs on every push to `main`), and download
@@ -109,7 +120,7 @@ tactical_game/
       sky.py           the sky (worked out per pixel from the view direction) and the soft clouds under and around the island
       look.py          finishing touches: colour grade, soft shadows, vignette, bloom, clouds, drifting pollen
       objmodel.py      loads OBJ models (colourless, named materials) from ui/assets/models, with the code-built models as fallback
-    gpu_render/        the board drawn on the graphics card (OpenGL, needs moderngl); not used by the game yet:
+    gpu_render/        the game drawn on the graphics card (OpenGL, needs moderngl); on its own as a viewer:
                        double-click run_gpu_render.bat, or python -m tactical_game.ui.gpu_render
     hud.py             top bar, unit buttons, legend, unit and terrain cards, AI panel, message line, buttons
     view.py            hover, selection, slide animation, floating text

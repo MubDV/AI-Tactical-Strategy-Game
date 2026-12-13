@@ -7,6 +7,7 @@ uniform float u_time;
 uniform mat4 u_light;
 uniform sampler2DShadow u_shadow;
 uniform int u_shadow_taps;
+uniform float u_haze_start;
 
 vec3 lin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
@@ -49,9 +50,112 @@ vec3 light(vec3 albedo, vec3 n, vec3 p, float wrap, float ao) {
 
 vec3 haze(vec3 c, vec3 p) {
     vec3 d = p - u_eye;
-    float far = 1.0 - exp(-max(length(d) - 16.5, 0.0) * 0.050);
+    float far = 1.0 - exp(-max(length(d) - u_haze_start, 0.0) * 0.050);
     float toward = pow(clamp(dot(normalize(d.xy), normalize(u_sun_dir.xy)), 0.0, 1.0), 3.0);
     return mix(c, mix(vec3(0.85, 0.58, 0.30), vec3(1.60, 0.86, 0.36), toward), far * 0.90);
+}
+"""
+
+# What the game paints on the board: tile highlights, team markers, the tank's arrow and blast rings. It is part of the
+# ground (and of the grass on it), so units and trees stand on top of it. With u_board 0 nothing changes.
+BOARD = """
+uniform int u_board;
+uniform vec4 u_tile[64];     // rgb colour, a = style: 0 none, 1 move, 2 attack, 3 burrow, 4 strike, 5 blast area
+uniform vec4 u_mark[10];     // x, y, team (0 you, 1 AI), 1 selected / 2 in danger
+uniform vec2 u_face[10];     // the way a tank points (0, 0 for the others)
+uniform int u_marks;
+uniform vec4 u_hover;        // x, y of the cell centre, 1 when there is one
+uniform vec4 u_sel;          // the same for the selected unit's cell
+uniform vec4 u_ring[6];      // x, y, radius, strength (shock waves and hit squares)
+
+float box_sd(vec2 p, float half_side, float round_r) {
+    vec2 q = abs(p) - (half_side - round_r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round_r;
+}
+float band(float d, float width, float soft) { return 1.0 - smoothstep(width, width + soft, abs(d)); }
+void paint(inout vec3 c, vec3 col, float a) { c = mix(c, col, clamp(a, 0.0, 1.0)); }
+
+vec3 board_fx(vec3 c, vec2 p, float strength) {
+    if (u_board == 0) return c;
+    float aa = max(fwidth(p.x) + fwidth(p.y), 0.008);
+    float t = u_time;
+    float pulse = 0.5 + 0.5 * sin(t * 4.5);
+    vec2 g = floor(p + 4.0);
+    if (g.x >= 0.0 && g.x < 8.0 && g.y >= 0.0 && g.y < 8.0) {
+        vec2 q = p - (g - 3.5);
+        vec4 tile = u_tile[int(g.y) * 8 + int(g.x)];
+        int style = int(tile.a + 0.5);
+        if (style > 0) {
+            vec3 col = lin(tile.rgb);
+            float d = box_sd(q, 0.445, 0.13);
+            float inside = 1.0 - smoothstep(-aa, aa, d);
+            float edge = band(d + 0.022, 0.014, aa);
+            float glow = exp(-max(-d, 0.0) * 11.0) * inside;                 // brighter towards the rim
+            if (style == 1) {                                                // move: a soft pad and a dot
+                paint(c, col * 1.05, inside * (0.26 + 0.34 * glow) * strength);
+                paint(c, col * (1.7 + 0.7 * pulse), edge * 0.85 * strength);
+                float dot_d = length(q) - 0.075 - 0.012 * pulse;
+                paint(c, col * 2.0, (1.0 - smoothstep(-aa, aa, dot_d)) * 0.85 * strength);
+            } else if (style == 2) {                                         // attack: red pad, corner brackets closing in
+                paint(c, col * 0.95, inside * (0.34 + 0.36 * glow) * strength);
+                float k = 0.455 - 0.035 * pulse;
+                float bd = box_sd(q, k, 0.05);
+                float corner = step(0.20, abs(q.x)) * step(0.20, abs(q.y));
+                paint(c, col * 2.6, band(bd + 0.028, 0.028, aa) * corner * strength);
+                paint(c, col * 1.8, edge * 0.45 * strength);
+            } else if (style == 3) {                                         // burrow: a dashed ring turning
+                paint(c, col * 1.0, inside * (0.22 + 0.26 * glow) * strength);
+                float r = length(q), a = atan(q.y, q.x) + t * 1.4;
+                paint(c, col * 2.3, band(r - 0.29, 0.028, aa) * step(0.0, sin(a * 6.0)) * strength);
+                paint(c, col * 1.6, edge * 0.6 * strength);
+            } else if (style == 4) {                                         // where an airstrike can be aimed
+                paint(c, col * 1.0, inside * (0.20 + 0.28 * glow) * strength);
+                paint(c, col * (1.6 + 0.6 * pulse), edge * 0.75 * strength);
+            } else {                                                         // the 3x3 it may hit: hatched
+                float hatch = step(0.5, fract((q.x + q.y) * 4.5 - t * 0.8));
+                paint(c, col * 1.1, inside * (0.36 + 0.24 * hatch) * strength);
+                paint(c, col * 2.4, edge * strength);
+            }
+        }
+    }
+    if (u_sel.z > 0.5) {
+        float d = box_sd(p - u_sel.xy, 0.47, 0.15);
+        vec3 gold = lin(vec3(1.0, 0.84, 0.33));
+        paint(c, gold * 2.6, band(d + 0.022, 0.022, aa) * strength);
+        paint(c, gold * 1.3, exp(-abs(d) * 14.0) * (0.30 + 0.20 * pulse) * strength);
+    }
+    if (u_hover.z > 0.5) {
+        float d = box_sd(p - u_hover.xy, 0.485, 0.11);
+        paint(c, vec3(1.8), band(d + 0.012, 0.012, aa) * 0.9 * strength);
+        paint(c, vec3(1.0), (1.0 - smoothstep(-aa, aa, d)) * 0.10 * strength);
+    }
+    for (int i = 0; i < u_marks; i++) {                                      // under each unit: shade, then its team mark
+        vec2 q = p - u_mark[i].xy;
+        if (dot(q, q) > 1.0) continue;
+        c *= 1.0 - 0.52 * exp(-dot(q, q) / 0.055);
+        bool ai = u_mark[i].z > 0.5;
+        int flags = int(u_mark[i].w + 0.5);
+        vec3 team = lin(ai ? vec3(0.95, 0.28, 0.22) : vec3(0.24, 0.55, 1.0));
+        vec3 line = (flags & 2) != 0 ? lin(vec3(1.0, 0.18, 0.12)) * (1.4 + 1.6 * pulse) : team * 1.9;
+        float d = ai ? (abs(q.x) + abs(q.y)) - 0.46 : length(q) - 0.385;     // you: a ring; the AI: a diamond
+        paint(c, team * 0.9, (1.0 - smoothstep(-aa, aa, d)) * 0.20 * strength);
+        paint(c, team * 0.12, band(d, 0.040, aa) * 0.75 * strength);         // a dark lip, so it reads on any grass
+        paint(c, line, band(d, 0.020, aa) * strength);
+        if ((flags & 1) != 0) paint(c, vec3(1.7), band(d - 0.055, 0.008, aa) * strength);
+        vec2 f = u_face[i];
+        if (dot(f, f) > 0.5) {                                               // the arrow ahead of a tank
+            float a = dot(q, f), b = abs(dot(q, vec2(-f.y, f.x)));
+            float head = max(max(0.55 - a, a - 0.80), b - (0.80 - a) * 0.68);
+            paint(c, team * 0.10, (1.0 - smoothstep(0.022, 0.022 + aa, head)) * 0.85 * strength);
+            paint(c, mix(vec3(1.5), team * 1.6, 0.25), (1.0 - smoothstep(-aa, aa, head)) * strength);
+        }
+    }
+    for (int i = 0; i < 6; i++) {
+        if (u_ring[i].w <= 0.0) continue;
+        float d = length(p - u_ring[i].xy) - u_ring[i].z;
+        paint(c, lin(vec3(1.0, 0.78, 0.45)) * 2.6, band(d, 0.05, 0.14) * u_ring[i].w * strength);
+    }
+    return c;
 }
 """
 
@@ -131,8 +235,14 @@ MESH_VS = """
 in vec3 in_pos; in vec3 in_nrm; in vec3 in_col; in float in_sway;
 in vec3 i_pos; in float i_scale; in float i_yaw; in vec3 i_tint;
 uniform mat4 u_view_proj;
+uniform int u_fade;          // 1: this model hides units (trees, a cabin), so it is thinned where one stands
+uniform vec2 u_see[10];
+uniform int u_nsee;
 out vec3 v_pos; out vec3 v_nrm; out vec3 v_col; out float v_height; out vec3 v_obj;
+flat out int v_see;
 void main() {
+    v_see = 0;
+    if (u_fade == 1) for (int i = 0; i < u_nsee; i++) if (distance(i_pos.xy, u_see[i]) < 0.62) v_see = 1;
     mat3 R;
     vec3 q = in_pos, m = in_nrm, col = in_col;
     if (u_anim > 0) move_unit(q, m, col, i_pos.x * 3.1 + i_pos.y * 1.7);
@@ -144,13 +254,15 @@ void main() {
 
 MESH_FS = """
 #version 330
-""" + COMMON + """
+""" + COMMON + BOARD + """
 in vec3 v_pos; in vec3 v_nrm; in vec3 v_col; in float v_height; in vec3 v_obj;
+flat in int v_see;          // scenery standing where a unit is: drawn see-through
 uniform float u_wrap;       // how far light wraps round (soft for leaves)
 uniform float u_grain;      // strength of the fine surface texture
 uniform int u_kind;         // 0 solid, 1 grass and leaves, 2 wood and rock, 3 painted metal
 out vec4 f_color;
 void main() {
+    if (v_see == 1 && v_pos.z > 0.10 && (int(gl_FragCoord.x) + int(gl_FragCoord.y)) % 2 == 0) discard;
     vec3 n = normalize(v_nrm + vec3(0.0, 0.0, 1e-5));
     vec3 v = normalize(u_eye - v_pos);
     if (dot(n, v) < -0.25) n = -n;
@@ -182,6 +294,7 @@ void main() {
     if (u_kind == 1) {
         float back = pow(clamp(dot(-v, u_sun_dir), 0.0, 1.0), 3.0);
         c += lin(col) * SUN * back * 0.45 * shadow_at(v_pos, n);
+        if (v_pos.z < 0.16) c = board_fx(c, v_pos.xy, 0.75);            // the grass takes the highlight too
     }
     f_color = vec4(haze(c, v_pos), 1.0);
 }
@@ -197,7 +310,7 @@ void main() { v_pos = in_pos; v_nrm = in_nrm; gl_Position = u_view_proj * vec4(i
 
 TERRAIN_FS = """
 #version 330
-""" + COMMON + """
+""" + COMMON + BOARD + """
 in vec3 v_pos; in vec3 v_nrm;
 uniform sampler2D u_ao;
 out vec4 f_color;
@@ -213,6 +326,7 @@ void main() {
     col = mix(col, col * vec3(1.14, 1.05, 0.80), smoothstep(0.52, 0.80, noise(p * 0.8 + 7.0)) * edge);
     float ao = texture(u_ao, p / 18.0 + 0.5).r;
     vec3 c = light(lin(col), normalize(v_nrm), v_pos, 0.0, ao) * mix(0.72, 1.0, ao);
+    c = board_fx(c, p, 1.0);
     f_color = vec4(haze(c, v_pos), 1.0);
 }
 """
@@ -322,10 +436,11 @@ void main() {
 FINAL_FS = """
 #version 330
 in vec2 v_uv; uniform sampler2D u_tex; uniform sampler2D u_bloom; uniform sampler2D u_soft; out vec4 f_color;
+uniform float u_tilt;
 float roll(float x) { return x < 0.72 ? x : 0.72 + 0.28 * (1.0 - exp(-(x - 0.72) / 0.45)); }
 void main() {
     float blur = smoothstep(0.34, 0.52, abs(v_uv.y - 0.47));
-    vec3 c = mix(texture(u_tex, v_uv).rgb, texture(u_soft, v_uv).rgb, blur * 0.6) + texture(u_bloom, v_uv).rgb * 0.22;
+    vec3 c = mix(texture(u_tex, v_uv).rgb, texture(u_soft, v_uv).rgb, blur * u_tilt) + texture(u_bloom, v_uv).rgb * 0.22;
     c = vec3(roll(c.r), roll(c.g), roll(c.b));
     c = pow(c, vec3(1.0 / 2.2));
     float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -354,4 +469,55 @@ TEXT_FS = """
 #version 330
 in vec2 v_uv; uniform sampler2D u_tex; out vec4 f_color;
 void main() { f_color = texture(u_tex, v_uv); }
+"""
+
+# the game's own extras: the HUD laid over the picture, and the sparks, smoke and tracers
+HUD_FS = """
+#version 330
+in vec2 v_uv; uniform sampler2D u_tex; uniform float u_scale; out vec4 f_color;
+void main() {
+    vec2 size = vec2(textureSize(u_tex, 0));                 // sharp pixels at any window size: blend only across edges
+    vec2 px = v_uv * size;
+    vec2 near = floor(px + 0.5);
+    px = near + clamp((px - near) * max(u_scale, 1.0), -0.5, 0.5);
+    f_color = texture(u_tex, px / size);
+}
+"""
+
+FX_VS = """
+#version 330
+in vec3 i_a; in vec3 i_b; in float i_size; in float i_kind; in vec4 i_col;
+uniform mat4 u_view_proj;
+uniform vec3 u_eye;
+out vec2 v_q; out vec4 v_col; out float v_kind; out float v_half;
+void main() {
+    vec2 q = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID >> 1) * 2 - 1);
+    vec3 mid = (i_a + i_b) * 0.5, along = i_b - i_a;
+    vec3 look = normalize(u_eye - mid);
+    float len = length(along);
+    vec3 x = len > 1e-4 ? along / len : normalize(cross(vec3(0, 0, 1), look));
+    vec3 y = normalize(cross(look, x));
+    float half_len = len * 0.5 + i_size;
+    vec3 p = mid + x * q.x * half_len + y * q.y * i_size;
+    v_q = vec2(q.x * half_len / i_size, q.y); v_half = len * 0.5 / i_size;
+    v_col = i_col; v_kind = i_kind;
+    gl_Position = u_view_proj * vec4(p, 1.0);
+}
+"""
+
+FX_FS = """
+#version 330
+in vec2 v_q; in vec4 v_col; in float v_kind; in float v_half;
+out vec4 f_color;
+void main() {
+    float d = length(vec2(max(abs(v_q.x) - v_half, 0.0), v_q.y));
+    float soft = clamp(1.0 - d, 0.0, 1.0);
+    if (v_kind < 0.5) {                       // glow: added to what is there
+        float a = soft * soft;
+        f_color = vec4(v_col.rgb * a * v_col.a + vec3(1.0) * pow(soft, 6.0) * v_col.a, 0.0);
+    } else {                                  // smoke and dust: laid over it
+        float a = smoothstep(0.0, 0.75, soft) * v_col.a;
+        f_color = vec4(v_col.rgb * a, a);
+    }
+}
 """

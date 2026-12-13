@@ -77,6 +77,12 @@ class BoardRenderer:
         self._glow = None
         self._glow_n = 0
 
+    gpu = False
+
+    def on_action(self, played, happened, view, now) -> float:
+        """Told about each played action. Returns how long its hits take to land (here they are immediate)."""
+        return 0.0
+
     # ---------------------------------------------------------------- what is where
     @staticmethod
     def unit_pos(u: Unit, view: View, now: float) -> Tuple[float, float]:
@@ -424,6 +430,8 @@ class BoardRenderer:
             holder = Side.AI if side == Side.HUMAN else Side.HUMAN
             hold = state.capture_progress[0 if holder == Side.HUMAN else 1]
             done = state.base_captured[0 if holder == Side.HUMAN else 1]
+            if self.gpu and not (hold or done):
+                continue
             cx, cy = P.grid_to_screen(*base, 0.0)
             r = max(0.7, P.CAM.tile_px(*base) / 48.0)
             Pal = team_palette(holder)
