@@ -259,6 +259,14 @@ class GpuBoard(BoardRenderer):
         self.stage.set_quality(QUALITIES[(QUALITIES.index(self.stage.quality) + 1) % 3])
         return self.stage.quality
 
+    def set_quality(self, quality):
+        self.stage.set_quality(quality)
+        return self.stage.quality
+
+    @property
+    def triangles(self):
+        return self.stage.triangles
+
     # ------------------------------------------------------------ pictures for the HUD
     def icon(self, utype, side, size):
         yaw = math.radians(52.0) + (math.pi if side == Side.AI else 0.0)

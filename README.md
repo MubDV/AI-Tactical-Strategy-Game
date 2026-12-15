@@ -36,7 +36,7 @@ OpenGL 3.3, it draws with the CPU renderer and needs only pygame and numpy.
 ```
 python -m tactical_game                   # the graphics card if it can, the CPU if not
 python -m tactical_game --cpu             # always the CPU renderer
-python -m tactical_game --quality medium  # low, medium or high (G changes it while playing)
+python -m tactical_game --quality medium  # low, medium or high (G changes it while playing, or Options on the main menu)
 ```
 
 ### One-file app (no Python needed)

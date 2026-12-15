@@ -25,7 +25,8 @@ SHAKE = 0.40
 LOGO_BOX = (440, 156)           # the logo is fitted inside this (logical px)
 LOGO_CENTRE = (320, 86)
 RECT_PLAY = pygame.Rect(220, 262, 200, 30)
-RECT_QUIT = pygame.Rect(220, 302, 200, 30)
+RECT_OPTIONS = pygame.Rect(220, 302, 96, 30)       # OPTIONS and QUIT share the second row, so the stack stays two rows tall
+RECT_QUIT = pygame.Rect(324, 302, 96, 30)
 
 
 def _ease_out(p: float) -> float:
@@ -153,7 +154,7 @@ class MenuScene(_Scene):
 
     def __init__(self, app, logo: Logo = None):
         super().__init__(app, logo)
-        self.grow = [0.0, 0.0]                      # how far each button is in its hover animation
+        self.grow = [0.0, 0.0, 0.0]                      # how far each button is in its hover animation
         self._last = None
         self._dim = None
         self._shadow = (None, None)
@@ -167,10 +168,14 @@ class MenuScene(_Scene):
     # ---------------------------------------------------------------- input
     @staticmethod
     def buttons():
-        return (("PLAY", RECT_PLAY), ("QUIT", RECT_QUIT))
+        return (("PLAY", RECT_PLAY), ("OPTIONS", RECT_OPTIONS), ("QUIT", RECT_QUIT))
 
     def play(self):
         self.app.change_scene(LineupScene(self.app))
+
+    def options(self):
+        from .options_scene import OptionsScene
+        self.app.change_scene(OptionsScene(self.app, self))
 
     def handle_click(self, lx: float, ly: float):
         if self.age < HIT:                          # a click during the drop skips to the finished menu
@@ -178,12 +183,17 @@ class MenuScene(_Scene):
             return
         if RECT_PLAY.collidepoint((int(lx), int(ly))):
             self.play()
+        elif RECT_OPTIONS.collidepoint((int(lx), int(ly))):
+            self.options()
         elif RECT_QUIT.collidepoint((int(lx), int(ly))):
             self.app.running = False
 
     def handle_key(self, e) -> bool:
         if e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
             self.play()
+            return True
+        if e.key == pygame.K_o:
+            self.options()
             return True
         return False
 
@@ -209,7 +219,7 @@ class MenuScene(_Scene):
             if p <= 0.0:
                 continue
             g = self.grow[i]
-            r = rect.inflate(18 * g, 4 * g).move(0, (1 - p) * 130)
+            r = rect.inflate((18 if label == "PLAY" else 10) * g, 4 * g).move(0, (1 - p) * 130)
             play = label == "PLAY"
             hover = g > 0.5
             fill = ((52, 130, 84, 235) if hover else (42, 104, 68, 220)) if play else ((30, 48, 50, 200) if hover else (22, 34, 36, 178))
@@ -217,7 +227,7 @@ class MenuScene(_Scene):
             c.glass(tuple(r), fill, edge, r.h / 2)
             c.text(label, r.centerx, r.centery, (255, 255, 255), 13, 700, "m")
         if self.age > HIT + 0.6:
-            c.text("ENTER play    F11 fullscreen", 320, 347, (255, 255, 255), 7.8, 500, "m", True)
+            c.text("ENTER play    O options    F11 fullscreen", 320, 347, (255, 255, 255), 7.8, 500, "m", True)
 
     def draw_top(self, out: pygame.Surface, k: float, now: float):
         """The logo and its dust, drawn on the finished world picture at `k` window pixels per logical pixel."""
