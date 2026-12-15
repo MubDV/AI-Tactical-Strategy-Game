@@ -1,25 +1,35 @@
-"""The interface panels around the board (layout from Team Supporting Document 7.3)."""
+"""The interface panels around the board (layout from Team Supporting Document 7.3), in the soft glass style.
+
+Everything is drawn through a `Canvas` (canvas.py) in the logical 640x360 units, at the window's own resolution, with
+the Fredoka font. The places and sizes of the panels, the buttons and the unit cards are the same as before, so the
+clicks (`unit_button_rects`, `buttons`) did not move.
+"""
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import pygame
 
-from . import art_terrain as T
 from . import constants as K
 from . import font
 from .art import Art, team_palette
-from .gfx import mix, new_surface, shade
+from .canvas import Canvas
+from .gfx import mix, new_surface
 from tactical_game.domain import Direction, Side, Terrain, UnitType, Unit
 from tactical_game.state import GameState
 from .gamedata import (ATTACK_TEXT, BASES, HOLD_ACTIONS, MAX_HP, MOVE, NAMES, PLY_LIMIT, WIN_POINTS, is_base, terrain_at)
 from .view import View
 
-DIM = K.TEXT_DIM
-TXT = K.TEXT
-SHADOW = (4, 6, 14)
+DIM = K.GLASS_DIM
+TXT = K.GLASS_TEXT
+BRIGHT = (255, 255, 255)
+WELL = K.GLASS_WELL
+EMPTY = K.GLASS_EMPTY
+R = K.GLASS_RADIUS
+BLUE_L, RED_L = K.HUMAN["light"], K.AI["light"]
+TERRAIN_COLOR = {Terrain.OPEN: (104, 168, 78), Terrain.COVER: (52, 112, 64), Terrain.WALL: (170, 154, 130)}
 
 
 @dataclass
@@ -39,116 +49,100 @@ class Hud:
     def __init__(self, art: Art):
         self.art = art
         self.hud_hidden = False                                  # set by the match scene: the HUD is hidden for a clean picture
-        self._panels = {}
-        self.mini = {
-            Terrain.OPEN: pygame.transform.scale(T.make_ground_tile("grass", 0, 2), (30, 15)),
-            Terrain.COVER: pygame.transform.scale(T.make_ground_tile("forest", 0, 1), (30, 15)),
-            Terrain.WALL: pygame.transform.scale(T.make_ground_tile("rock", 0, 1), (30, 15)),
-        }
 
     # ---------------------------------------------------------------- building blocks
-    def panel(self, dst, rect, title: Optional[str] = None, accent=None, alpha=236):
+    def panel(self, dst, rect, title: Optional[str] = None, accent=None, radius: float = R, fill=None, shadow: bool = True):
+        c = Canvas.of(dst)
         x, y, w, h = rect
-        key = (w, h, title, accent, alpha)
-        if key not in self._panels:
-            s = new_surface(w + 1, h + 1)
-            pygame.draw.rect(s, (0, 0, 6, 110), (1, 1, w, h), border_radius=4)
-            pygame.draw.rect(s, (*K.PANEL, alpha), (0, 0, w, h), border_radius=4)
-            light = new_surface(w + 1, h + 1)                                        # soft light at the top, blended on:
-            for i in range(9):                                                       # drawing straight on `s` would make
-                pygame.draw.line(light, (120, 150, 230, 16 - i * 2), (3, 1 + i), (w - 4, 1 + i))    # the panel see-through
-            s.blit(light, (0, 0))
-            pygame.draw.rect(s, (*K.PANEL_EDGE, 255), (0, 0, w, h), 1, border_radius=4)
-            pygame.draw.line(s, (*K.PANEL_EDGE_DIM, 255), (3, 2), (w - 4, 2))
-            if title:
-                pygame.draw.line(s, (*K.PANEL_EDGE_DIM, 255), (4, 13), (w - 5, 13))
-                if accent:
-                    pygame.draw.rect(s, (*accent, 255), (4, 4, 2, 7))
-                s.blit(font.render(title, DIM, 1), (9 if accent else 6, 4))
-            self._panels[key] = s
-        dst.blit(self._panels[key], (x, y))
+        c.glass(rect, fill or K.GLASS, K.GLASS_EDGE, min(radius, h / 2), shadow)
+        if title:
+            if accent:
+                c.rrect((x + 6, y + 7, 2.5, 8), accent, 1)
+            c.text(title, x + (12 if accent else 7), y + 11, DIM, 7, 600)
 
-    def text(self, dst, s, x, y, color=TXT, scale=1, anchor="topleft", shadow=True):
-        return font.draw(dst, s, (x, y), color, scale, SHADOW if shadow else None, anchor)
+    def text(self, dst, s, x, y, color=TXT, size=8, weight=500, anchor="l", halo=False):
+        """`y` is the middle of the line; `anchor` 'l', 'm' or 'r'."""
+        return Canvas.of(dst).text(s, x, y, color, size, weight, anchor, halo)
 
     def bar(self, dst, x, y, w, h, frac, color=None):
+        c = Canvas.of(dst)
         frac = max(0.0, min(1.0, frac))
-        pygame.draw.rect(dst, (8, 10, 20), (x - 1, y - 1, w + 2, h + 2))
-        pygame.draw.rect(dst, (38, 44, 66), (x, y, w, h))
-        fill = int(round(w * frac))
-        if fill:
-            col = color or hp_color(frac)
-            pygame.draw.rect(dst, col, (x, y, fill, h))
-            pygame.draw.rect(dst, (255, 255, 255), (x, y, fill, 1))
-            pygame.draw.rect(dst, shade(col, 0.6), (x, y + h - 1, fill, 1))
+        c.rrect((x, y, w, h), EMPTY, h / 2)
+        if frac > 0:
+            c.rrect((x, y, max(h, w * frac), h), color or hp_color(frac), h / 2)
 
-    def side_icon(self, dst, side: Side, cx: int, cy: int, r: int = 5):
-        P = team_palette(side)
-        pygame.draw.circle(dst, P["deep"], (cx, cy), r + 1)
-        pygame.draw.circle(dst, P["main"], (cx, cy), r)
-        pygame.draw.circle(dst, P["light"], (cx, cy), r, 1)
-        pygame.draw.circle(dst, P["deep"], (cx, cy), max(1, r - 3))
+    def side_icon(self, dst, side: Side, cx: float, cy: float, r: float = 4):
+        """The team mark: a ring in the team colour (blue yours, red the AI's), like the ring under each unit."""
+        Canvas.of(dst).circle((cx, cy), r + .3, team_palette(side)["main"], 2.2)
+
+    def well(self, dst, x, y, size=36):
+        Canvas.of(dst).rrect((x, y, size, size), WELL, 6)
+
+    def icon(self, dst, unit_type, side, x, y, size=36):
+        c = Canvas.of(dst)
+        c.image(self.art.icon(unit_type, side, c.size(size)), x, y)
+
+    def pill_button(self, dst, rect, label, hover=False, enabled=True, hotkey="", down=False, fill=None):
+        c = Canvas.of(dst)
+        x, y, w, h = rect
+        y += 0.8 if down else 0
+        f = fill or ((30, 48, 50, 190) if hover else (22, 34, 36, 178)) if enabled else (22, 30, 32, 120)
+        c.glass((x, y, w, h), f, (255, 255, 255, 90) if hover else K.GLASS_EDGE, h / 2)
+        col = BRIGHT if hover else TXT if enabled else (120, 134, 124)
+        c.text(label, x + w / 2 - (6 if hotkey else 0), y + h / 2, col, 8.5, 600, "m")
+        if hotkey:
+            c.rrect((x + w - 18, y + h / 2 - 6, 12, 12), WELL, 3)
+            c.text(hotkey, x + w - 12, y + h / 2, DIM, 7.5, 600, "m")
 
     # ---------------------------------------------------------------- top bar
     def top_bar(self, dst, state: GameState, view: View, now: float):
-        x, y, w, h = K.RECT_TOPBAR
-        pygame.draw.rect(dst, (*K.PANEL,), (0, 0, w, h))
-        pygame.draw.line(dst, K.PANEL_EDGE, (0, h - 1), (w, h - 1))
-        pygame.draw.line(dst, (8, 10, 22), (0, h), (w, h))
-        # turn banner
+        c = Canvas.of(dst)
         side = state.side_to_move
         P = team_palette(side)
-        chip = pygame.Rect(6, 4, 112, 20)
-        pygame.draw.rect(dst, P["deep"], chip, border_radius=4)
-        pygame.draw.rect(dst, P["main"], chip.inflate(-2, -2), border_radius=3)
-        pygame.draw.line(dst, P["light"], (chip.x + 4, chip.y + 2), (chip.right - 5, chip.y + 2))
-        pygame.draw.rect(dst, P["light"], chip, 1, border_radius=4)
-        self.side_icon(dst, side, chip.x + 13, chip.centery, 4)
+        c.glass((6, 4, 108, 21), (*P["main"], 242), (255, 255, 255, 60), 10.5)
+        c.circle((19, 14.5), 4, (255, 255, 255))
+        c.circle((19, 14.5), 1.8, P["main"])
         if view.result is not None:
             label = "MATCH OVER"
         elif side == Side.HUMAN:
             label = "YOUR TURN"
         else:
             label = "AI THINKING" if view.ai_thinking else "AI TURN"
-        self.text(dst, label, chip.x + 24, chip.y + 6, (255, 255, 255))
-        # scores and capture pips
-        self._score_block(dst, 196, Side.HUMAN, state)
-        self.text(dst, "VS", 322, 10, DIM, anchor="midtop")
-        self._score_block(dst, 346, Side.AI, state)
-        # action counter and gear
-        self.text(dst, "ACTION", 600, 4, DIM, anchor="topright")
-        self.text(dst, f"{state.ply} / {PLY_LIMIT}", 600, 14, TXT, anchor="topright")
-        self._gear(dst, 620, 14, now)
+        c.text(label, 29, 14.5, BRIGHT, 9, 600)
+        self.panel(c, (182, 3, 276, 24), radius=12)
+        self._score_block(c, 194, Side.HUMAN, state)
+        c.text("VS", 320, 14.5, DIM, 7.5, 600, "m")
+        self._score_block(c, 346, Side.AI, state)
+        self.panel(c, (532, 3, 102, 24), radius=12)
+        c.text("ACTION", 545, 10, DIM, 6.5, 600)
+        c.text(f"{state.ply} / {PLY_LIMIT}", 545, 19, TXT, 8.5, 600)
+        self._gear(c, 620, 15, now)
 
     def _score_block(self, dst, x, side: Side, state: GameState):
+        c = Canvas.of(dst)
         P = team_palette(side)
         i = 0 if side == Side.HUMAN else 1
         pts = state.points[i]
-        self.side_icon(dst, side, x + 5, 10, 4)
-        self.text(dst, "YOU" if side == Side.HUMAN else "AI", x + 14, 4, P["light"])
-        self.text(dst, f"{pts}/{WIN_POINTS}", x + 14 + (24 if side == Side.HUMAN else 18), 4, TXT)
+        self.side_icon(c, side, x, 10.5, 4)
+        name = "YOU" if side == Side.HUMAN else "AI"
+        c.text(name, x + 8, 10.5, BLUE_L if side == Side.HUMAN else RED_L, 8.5, 600)
+        c.text(f"{pts}/{WIN_POINTS}", x + 8 + c.width(name, 8.5, 600) + 5, 10.5, TXT, 8.5)
         for k in range(WIN_POINTS):                                         # ten point cells
-            col = P["main"] if k < pts else (34, 40, 62)
-            pygame.draw.rect(dst, col, (x + 14 + k * 6, 16, 5, 5))
-            if k < pts:
-                pygame.draw.rect(dst, P["light"], (x + 14 + k * 6, 16, 5, 1))
+            c.rrect((x + 8 + k * 6, 18, 4.6, 4), P["main"] if k < pts else EMPTY, 1.4)
         # capture pips: this side is trying to capture the other base
         hold, done = state.capture_progress[i], state.base_captured[i]
-        px = x + 80
-        self.text(dst, "CAP", px, 4, DIM)
+        c.text("CAP", x + 74, 10.5, DIM, 7)
         for k in range(HOLD_ACTIONS):
             filled = done or k < hold
             col = (255, 214, 84) if done else P["main"]
-            pygame.draw.rect(dst, col if filled else (34, 40, 62), (px + k * 7, 16, 6, 5))
-            if filled:
-                pygame.draw.rect(dst, (255, 255, 255, 80), (px + k * 7, 16, 6, 1))
+            c.rrect((x + 74 + k * 7, 18, 5.6, 4), col if filled else EMPTY, 1.4)
 
     def _gear(self, dst, cx, cy, now, col=DIM):
+        c = Canvas.of(dst)
         for k in range(8):
             a = k * math.pi / 4
-            pygame.draw.line(dst, col, (cx + math.cos(a) * 4, cy + math.sin(a) * 4), (cx + math.cos(a) * 7, cy + math.sin(a) * 7), 2)
-        pygame.draw.circle(dst, col, (cx, cy), 5)
-        pygame.draw.circle(dst, K.PANEL, (cx, cy), 2)
+            c.line((cx + math.cos(a) * 3.5, cy + math.sin(a) * 3.5), (cx + math.cos(a) * 6.5, cy + math.sin(a) * 6.5), col, 2.0)
+        c.circle((cx, cy), 4.6, col, 2.4)
 
     # ---------------------------------------------------------------- left column
     def unit_button_rects(self) -> List[pygame.Rect]:
@@ -157,66 +151,59 @@ class Hud:
         return [pygame.Rect(x, y + i * (bh + 4), w, bh) for i in range(3)]
 
     def left_column(self, dst, state: GameState, view: View, mouse, now: float):
+        c = Canvas.of(dst)
         humans = sorted(state.living_units(Side.HUMAN), key=lambda u: u.id)
         for i, rect in enumerate(self.unit_button_rects()):
             u = humans[i] if i < len(humans) else None
-            self._unit_button(dst, rect, u, i, view, mouse, now)
-        # legend
-        self.panel(dst, (6, 212, 118, 92), "LEGEND")
-        rows = [("move", "Reachable"), ("attack", "Attack target"), ("burrow", "Burrow landing")]
-        y = 218 + 12
-        for kind, label in rows:
-            self._swatch(dst, 12, y, kind)
-            self.text(dst, label, 30, y + 1, TXT)
-            y += 12
-        self.side_icon(dst, Side.HUMAN, 17, y + 4, 4)
-        self.text(dst, "You (ring)", 30, y + 1, TXT)
-        y += 12
-        self.side_icon(dst, Side.AI, 17, y + 4, 4)
-        self.text(dst, "AI (ring)", 30, y + 1, TXT)
-        y += 12
-        pygame.draw.polygon(dst, K.HUMAN["light"], [(18, y), (21, y + 4), (15, y + 4)])
-        pygame.draw.rect(dst, K.HUMAN["light"], (17, y + 4, 2, 3))
-        self.text(dst, "Tank facing", 30, y + 1, TXT)
+            self._unit_button(c, rect, u, i, view, mouse, now)
+        self.panel(c, (6, 212, 118, 92), "LEGEND")
+        rows = [("move", "Reachable"), ("attack", "Attack target"), ("burrow", "Burrow landing"),
+                ("you", "You (ring)"), ("ai", "AI (ring)"), ("facing", "Tank facing")]
+        for k, (kind, label) in enumerate(rows):
+            y = 234 + k * 11.8
+            self._mark(c, kind, 18, y)
+            c.text(label, 29, y, TXT, 7.8)
 
-    def _swatch(self, dst, x, y, kind):
-        s = self.art.hl[kind]
-        mini = pygame.transform.scale(s, (14, 7))
-        dst.blit(mini, (x, y + 1))
+    def _mark(self, c: Canvas, kind, x, y):
+        if kind in ("move", "attack", "burrow"):
+            col = {"move": K.HL_MOVE, "attack": K.HL_ATTACK, "burrow": K.HL_BURROW}[kind]
+            c.rrect((x - 6, y - 3.5, 12, 7), (*col, 115), 2.2)
+            c.rrect((x - 6, y - 3.5, 12, 7), col, 2.2, 1.0)
+        elif kind == "you":
+            self.side_icon(c, Side.HUMAN, x, y, 4)
+        elif kind == "ai":
+            self.side_icon(c, Side.AI, x, y, 4)
+        else:
+            c.poly([(x, y - 4), (x + 4, y + 1), (x + 1.4, y + 1), (x + 1.4, y + 4), (x - 1.4, y + 4), (x - 1.4, y + 1), (x - 4, y + 1)], BLUE_L)
 
     def _unit_button(self, dst, rect, u: Optional[Unit], index, view: View, mouse, now):
+        c = Canvas.of(dst)
         hover = u is not None and rect.collidepoint(mouse) if mouse else False
         sel = u is not None and view.selected == u.id
-        P = K.HUMAN
-        bg = (26, 38, 70) if sel else (22, 32, 58) if hover else K.PANEL
-        pygame.draw.rect(dst, (0, 0, 6), rect.move(1, 1), border_radius=4)
-        pygame.draw.rect(dst, bg, rect, border_radius=4)
-        edge = K.HL_SELECT if sel else (110, 140, 210) if hover else K.PANEL_EDGE
-        pygame.draw.rect(dst, edge, rect, 2 if sel else 1, border_radius=4)
+        fill = (30, 46, 48, 176) if hover and not sel else K.GLASS
+        c.glass(tuple(rect), fill, (255, 255, 255, 80) if hover and not sel else K.GLASS_EDGE, R)
+        if sel:
+            c.rrect((rect.x + .7, rect.y + .7, rect.w - 1.4, rect.h - 1.4), K.HL_SELECT, R, 1.8)
         if u is None:
-            self.text(dst, "DEFEATED", rect.centerx, rect.centery - 3, (110, 70, 80), anchor="midtop")
+            c.text("DEFEATED", rect.centerx, rect.centery, (170, 120, 124), 8, 600, "m")
             return
-        # icon plate
-        plate = pygame.Rect(rect.x + 5, rect.y + 6, 34, 34)
-        pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
-        pygame.draw.rect(dst, P["deep"], plate, 1, border_radius=3)
-        icon = self.art.icon(u.unit_type, u.side, 30)
-        dst.blit(icon, (plate.x + 2, plate.y + 2 + (1 if sel and int(now * 3) % 2 else 0)))
-        # text
-        self.text(dst, NAMES[u.unit_type].upper(), rect.x + 44, rect.y + 6, (255, 255, 255) if sel else TXT)
+        self.well(c, rect.x + 5, rect.y + 6)
+        bob = 0.7 if sel and int(now * 3) % 2 else 0
+        self.icon(c, u.unit_type, u.side, rect.x + 5, rect.y + 6 + bob)
+        c.text(NAMES[u.unit_type].upper(), rect.x + 46, rect.y + 10, BRIGHT if sel else TXT, 9, 600)
+        c.text(str(index + 1), rect.right - 8, rect.y + 10, DIM, 7.5, anchor="r")
         mx = MAX_HP[u.unit_type]
-        self.text(dst, f"HP {u.hp}/{mx}", rect.x + 44, rect.y + 17, DIM)
-        self.bar(dst, rect.x + 44, rect.y + 29, 68, 5, u.hp / mx)
-        self.text(dst, f"MOVE {MOVE[u.unit_type]}", rect.x + 44, rect.y + 39, DIM)
-        # key hint
-        self.text(dst, str(index + 1), rect.right - 7, rect.y + 5, (92, 108, 150), anchor="topright")
+        c.text(f"HP {u.hp}/{mx}", rect.x + 46, rect.y + 22, DIM, 7.5)
+        self.bar(c, rect.x + 46, rect.y + 30, 65, 4.5, u.hp / mx)
+        c.text(f"MOVE {MOVE[u.unit_type]}", rect.x + 46, rect.y + 43, DIM, 7.5)
 
     # ---------------------------------------------------------------- right column
     def right_column(self, dst, state: GameState, view: View, now: float):
+        c = Canvas.of(dst)
         focus = self._focus_unit(state, view)
-        self._unit_card(dst, (516, 36, 118, 112), focus, state)
-        self._terrain_card(dst, (516, 152, 118, 64), view)
-        self._ai_panel(dst, (516, 220, 118, 108), state, view, now)
+        self._unit_card(c, (516, 36, 118, 112), focus, state)
+        self._terrain_card(c, (516, 152, 118, 64), view)
+        self._ai_panel(c, (516, 220, 118, 108), state, view, now)
 
     def _focus_unit(self, state: GameState, view: View) -> Optional[Unit]:
         if view.hover is not None:
@@ -226,43 +213,39 @@ class Hud:
         return state.unit(view.selected) if view.selected else None
 
     def _unit_card(self, dst, rect, u: Optional[Unit], state: GameState):
+        c = Canvas.of(dst)
         x, y, w, h = rect
         if u is None:
-            self.panel(dst, rect, "UNIT")
-            for i, line in enumerate(font.wrap("Hover a unit to see its stats, or click one of yours.", w - 14)):
-                self.text(dst, line, x + 7, y + 22 + i * 10, DIM)
+            self.panel(c, rect, "UNIT")
+            for i, line in enumerate(c.wrap("Hover a unit to see its stats, or click one of yours.", w - 14, 7.8)):
+                c.text(line, x + 7, y + 26 + i * 10, DIM, 7.8)
             return
         P = team_palette(u.side)
-        self.panel(dst, rect, "UNIT", P["main"])
-        tag = "YOURS" if u.side == Side.HUMAN else "ENEMY"
-        self.text(dst, tag, x + w - 6, y + 4, P["light"], anchor="topright")
-        plate = pygame.Rect(x + 6, y + 18, 34, 34)
-        pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
-        pygame.draw.rect(dst, P["deep"], plate, 1, border_radius=3)
-        dst.blit(self.art.icon(u.unit_type, u.side, 30), (plate.x + 2, plate.y + 2))
-        self.text(dst, NAMES[u.unit_type].upper(), x + 46, y + 20, (255, 255, 255))
+        self.panel(c, rect, "UNIT", P["main"])
+        c.text("YOURS" if u.side == Side.HUMAN else "ENEMY", x + w - 7, y + 11, P["light"], 7, 600, "r")
+        self.well(c, x + 6, y + 19)
+        self.icon(c, u.unit_type, u.side, x + 6, y + 19)
+        c.text(NAMES[u.unit_type].upper(), x + 47, y + 24, BRIGHT, 9, 600)
         mx = MAX_HP[u.unit_type]
-        self.text(dst, f"HP {u.hp}/{mx}", x + 46, y + 31, TXT)
-        self.bar(dst, x + 46, y + 42, 66, 5, u.hp / mx)
-        self.text(dst, f"MOVE {MOVE[u.unit_type]}", x + 6, y + 56, TXT)
-        extra = ""
+        c.text(f"HP {u.hp}/{mx}", x + 47, y + 36, TXT, 7.5)
+        self.bar(c, x + 47, y + 44, 63, 4.5, u.hp / mx)
+        c.text(f"MOVE {MOVE[u.unit_type]}", x + 7, y + 63, TXT, 8, 600)
         if u.unit_type == UnitType.TANK:
             arrow = {Direction.N: "N", Direction.E: "E", Direction.S: "S", Direction.W: "W"}[u.facing]
-            self.text(dst, f"FACING {arrow}", x + w - 6, y + 56, K.ACCENT, anchor="topright")
+            c.text(f"FACING {arrow}", x + w - 7, y + 63, K.GLASS_ACCENT, 8, 600, "r")
         elif u.unit_type == UnitType.BOMBER:
             used = state.airstrike_used[0 if u.side == Side.HUMAN else 1]
-            self.text(dst, "AIR USED" if used else "AIR READY", x + w - 6, y + 56,
-                      (150, 150, 160) if used else K.ACCENT, anchor="topright")
-        pygame.draw.line(dst, K.PANEL_EDGE_DIM, (x + 6, y + 67), (x + w - 7, y + 67))
-        for i, line in enumerate(font.wrap(ATTACK_TEXT[u.unit_type], w - 14)[:5]):
-            self.text(dst, line, x + 7, y + 71 + i * 9, DIM)
+            c.text("AIR USED" if used else "AIR READY", x + w - 7, y + 63, (160, 166, 160) if used else K.GLASS_ACCENT, 8, 600, "r")
+        for i, line in enumerate(c.wrap(ATTACK_TEXT[u.unit_type], w - 14, 7.6)[:4]):
+            c.text(line, x + 7, y + 77 + i * 8.6, DIM, 7.6)
 
     def _terrain_card(self, dst, rect, view: View):
+        c = Canvas.of(dst)
         x, y, w, h = rect
-        self.panel(dst, rect, "TERRAIN")
+        self.panel(c, rect, "TERRAIN")
         cell = view.hover
         if cell is None:
-            self.text(dst, "Hover a cell.", x + 7, y + 22, DIM)
+            c.text("Hover a cell.", x + 7, y + 31, DIM, 7.8)
             return
         t = terrain_at(cell)
         base = is_base(cell)
@@ -272,32 +255,33 @@ class Hud:
         if base is not None:
             name = "YOUR BASE" if base == Side.HUMAN else "ENEMY BASE"
             effect = "HQ on cover. Hold it 3 actions to capture."
-        dst.blit(self.mini[t], (x + 6, y + 18))
-        self.text(dst, name, x + 40, y + 19, (255, 255, 255))
-        self.text(dst, f"CELL {cell[0]},{cell[1]}", x + 40, y + 29, DIM)
-        for i, line in enumerate(font.wrap(effect, w - 14)[:3]):
-            self.text(dst, line, x + 7, y + 38 + i * 9, DIM)
+        cx, cy = x + 21, y + 28
+        c.poly([(cx - 14, cy), (cx, cy - 7), (cx + 14, cy), (cx, cy + 7)], TERRAIN_COLOR[t])
+        c.text(name, x + 40, y + 23, BRIGHT, 7.5, 600)
+        c.text(f"CELL {cell[0]},{cell[1]}", x + 40, y + 33, DIM, 7)
+        for i, line in enumerate(c.wrap(effect, w - 14, 7.5)[:2]):
+            c.text(line, x + 7, y + 47 + i * 8.6, DIM, 7.5)
 
     def _ai_panel(self, dst, rect, state: GameState, view: View, now: float):
+        c = Canvas.of(dst)
         x, y, w, h = rect
-        self.panel(dst, rect, "AI", K.AI["main"])
-        yy = y + 20
+        self.panel(c, rect, "AI", K.AI["main"])
+        yy = y + 26
         if view.ai_thinking:
-            dots = "." * (1 + int(now * 3) % 3)
-            self.text(dst, "Thinking" + dots, x + 7, yy, K.ACCENT)
+            c.text("Thinking" + "." * (1 + int(now * 3) % 3), x + 7, yy, K.GLASS_ACCENT, 8, 600)
             return
         if not view.ai_lines:
-            for line in font.wrap("Waiting for your move.", w - 14):
-                self.text(dst, line, x + 7, yy, TXT)
+            for line in c.wrap("Waiting for your move.", w - 14, 8):
+                c.text(line, x + 7, yy, TXT, 8)
                 yy += 10
             return
         for i, raw in enumerate(view.ai_lines):                 # explain(): chose, expected reply, score, terms, search size
             col = TXT if i == 0 else DIM
-            for line in font.wrap(raw, w - 14):
-                if yy > y + h - 9:
+            for line in c.wrap(raw, w - 14, 7.4):
+                if yy > y + h - 6:
                     return
-                self.text(dst, line, x + 7, yy, col)
-                yy += 9
+                c.text(line, x + 7, yy, col, 7.4)
+                yy += 8.8
             yy += 2
 
     # ---------------------------------------------------------------- message line and buttons
@@ -305,30 +289,31 @@ class Hud:
 
     def message_line(self, dst, view: View, now: float):
         """Notices and errors for a few seconds; otherwise the last action of each side (YOU / AI)."""
+        c = Canvas.of(dst)
         rect = K.RECT_MESSAGE
-        self.panel(dst, rect)
+        self.panel(c, rect, radius=rect[3] / 2)
         notice = view.message and (now - view.message_t0 < self.NOTICE_SECONDS or view.result is not None)
         if notice or not view.last_action:
-            col = {"info": TXT, "warn": K.ACCENT, "error": (255, 130, 120)}[view.message_kind]
+            col = {"info": TXT, "warn": K.GLASS_ACCENT, "error": (255, 140, 128)}[view.message_kind]
             msg = view.message or "Click one of your units."
             age = now - view.message_t0
             if age < 0.25:                                # fade-in so new messages are noticed
-                col = mix(K.PANEL_EDGE, col, age / 0.25)
-            lines = font.wrap(msg, rect[2] - 16)[:2]
-            top = rect[1] + (7 if len(lines) == 1 else 3)
+                col = mix((120, 134, 126), col, age / 0.25)
+            lines = c.wrap(msg, rect[2] - 24, 8)[:2]
+            mid = rect[1] + rect[3] / 2
             for i, line in enumerate(lines):
-                self.text(dst, line, rect[0] + 8, top + i * 9, col)
+                c.text(line, rect[0] + rect[2] / 2, mid + (i - (len(lines) - 1) / 2) * 9, col, 8 if len(lines) == 1 else 7.6, 500, "m")
             return
         age = now - view.log_t0
         for i, (side, tag, tcol) in enumerate(((Side.HUMAN, "YOU", K.TRAIL_HUMAN), (Side.AI, "AI", K.TRAIL_AI))):
             text = view.last_action.get(side, "no action yet")
-            line = font.wrap(text, rect[2] - 40)[0] if text else ""
-            col = TXT if text != "no action yet" else K.PANEL_EDGE
+            line = c.wrap(text, rect[2] - 56, 7.6)[0] if text else ""
+            col = TXT if text != "no action yet" else (130, 144, 134)
             if age < 0.25 and side == view.last_side:
-                col = mix(K.PANEL_EDGE, col, age / 0.25)
-            y = rect[1] + 3 + i * 9
-            self.text(dst, tag, rect[0] + 8, y, tcol)
-            self.text(dst, line, rect[0] + 32, y, col)
+                col = mix((120, 134, 126), col, age / 0.25)
+            y = rect[1] + 6.5 + i * 9.5
+            c.text(tag, rect[0] + 14, y, tcol, 7.2, 600)
+            c.text(line, rect[0] + 40, y, col, 7.6)
 
     def buttons(self, state: GameState, view: View) -> List[Button]:
         x, y, w, h = K.RECT_BUTTONS
@@ -350,31 +335,19 @@ class Hud:
     def draw_buttons(self, dst, buttons: List[Button], mouse, pressed: bool):
         for b in buttons:
             hover = mouse is not None and b.rect.collidepoint(mouse) and b.enabled
-            down = hover and pressed
-            r = b.rect.move(0, 1 if down else 0)
-            pygame.draw.rect(dst, (0, 0, 6), r.move(1, 1), border_radius=4)
-            base = (36, 52, 96) if hover else (26, 38, 72)
-            if not b.enabled:
-                base = (22, 28, 44)
-            pygame.draw.rect(dst, base, r, border_radius=4)
-            pygame.draw.line(dst, (120, 150, 220) if hover else (80, 104, 160), (r.x + 4, r.y + 1), (r.right - 5, r.y + 1))
-            pygame.draw.rect(dst, K.ACCENT if hover else K.PANEL_EDGE, r, 1, border_radius=4)
-            col = (255, 255, 255) if hover else TXT if b.enabled else (90, 100, 130)
-            self.text(dst, b.label, r.centerx - 5, r.centery - 4, col, anchor="midtop")
-            if b.hotkey:
-                self.text(dst, b.hotkey, r.right - 7, r.centery - 3, (110, 128, 176), anchor="midtop")
+            self.pill_button(dst, tuple(b.rect), b.label, hover, b.enabled, b.hotkey, hover and pressed)
 
     def hidden_note(self, dst, age: float):
         """With the HUD hidden: a short reminder that fades away, so a recording stays clean."""
         if age < 3.0:
-            s = font.render("H shows the HUD again", (200, 214, 255), 1, (0, 0, 0))
-            s.set_alpha(int(255 * (1.0 - max(0.0, age - 2.0))))
-            dst.blit(s, s.get_rect(midbottom=(320, 352)))
+            Canvas.of(dst).text("H shows the HUD again", 320, 352, (225, 236, 255), 8, 500, "m", True,
+                                int(255 * (1.0 - max(0.0, age - 2.0))))
 
     def hint_line(self, dst):
-        dim = (232, 240, 255)
-        self.text(dst, "CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike    R restart", 320, 336, dim, anchor="midtop", shadow=True)
-        self.text(dst, "DRAG pan    RIGHT-DRAG orbit    WHEEL zoom    H hide HUD    0 reset view    F12 photo    F11 fullscreen", 320, 347, dim, anchor="midtop", shadow=True)
+        c = Canvas.of(dst)
+        c.glass((96, 332, 448, 25), K.GLASS, K.GLASS_EDGE, 8, False)
+        c.text("CLICK select / act    RIGHT-CLICK or ESC cancel    1-3 pick unit    A airstrike    R restart", 320, 339.5, TXT, 6.6, 500, "m")
+        c.text("DRAG pan    RIGHT-DRAG orbit    WHEEL zoom    H hide HUD    0 reset view    F12 photo    F11 fullscreen", 320, 350, TXT, 6.6, 500, "m")
 
     def debug_overlay(self, dst, lines):
         w = max(font.text_width(l) for l in lines) + 8
@@ -386,9 +359,10 @@ class Hud:
 
     # ---------------------------------------------------------------- all together
     def draw(self, dst, state: GameState, view: View, mouse, now: float, pressed: bool = False):
-        self.top_bar(dst, state, view, now)
-        self.left_column(dst, state, view, mouse, now)
-        self.right_column(dst, state, view, now)
-        self.message_line(dst, view, now)
-        self.draw_buttons(dst, self.buttons(state, view), mouse, pressed)
-        self.hint_line(dst)
+        c = Canvas.of(dst)
+        self.top_bar(c, state, view, now)
+        self.left_column(c, state, view, mouse, now)
+        self.right_column(c, state, view, now)
+        self.message_line(c, view, now)
+        self.draw_buttons(c, self.buttons(state, view), mouse, pressed)
+        self.hint_line(c)

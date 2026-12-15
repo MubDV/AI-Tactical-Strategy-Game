@@ -16,7 +16,8 @@ from tactical_game.pathfinding import reachable_cells
 from tactical_game.state import GameState
 
 from . import constants as K
-from . import pause_menu
+from . import board_ui, pause_menu
+from .canvas import Canvas
 from . import projection as P
 from .controller import MatchController, Played, describe, result_text
 from .gamedata import NAMES, cell_of, position_of
@@ -439,14 +440,20 @@ class MatchScene:
         app.hud.hud_hidden = self.rig.hud_hidden
         self.view.hover = None if self.paused else self.hover_cell()
         app.renderer.draw(dst, self.state, self.view, now)
+
+    def draw_ui(self, out: pygame.Surface, k: float, now: float):
+        """The panels, buttons and text, drawn at `k` pixels per logical unit (the app calls this when it composes the picture)."""
+        app = self.app
+        c = Canvas(out, k)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
+        board_ui.draw(c, app.renderer, self.state, self.view, now)
         if self.rig.hud_hidden:                                          # clean picture for recording
-            app.hud.hidden_note(dst, now - self.rig.hud_hidden_at)
+            app.hud.hidden_note(c, now - self.rig.hud_hidden_at)
             return
-        app.hud.draw(dst, self.state, self.view, None if self.paused else mouse, now, app.mouse_down)
+        app.hud.draw(c, self.state, self.view, None if self.paused else mouse, now, app.mouse_down)
         if self.ctl.over and self._result_visible(now):
-            self.result_pane.draw(dst, app.hud, self.state.result, self.state, None if self.paused else mouse, app.mouse_down, now)
+            self.result_pane.draw(c, app.hud, self.state.result, self.state, None if self.paused else mouse, app.mouse_down, now)
         if self.paused:
-            pause_menu.draw(dst, app.hud, mouse)
+            pause_menu.draw(c, app.hud, mouse)
         if self.paused or (mouse is not None and pause_menu.GEAR_RECT.collidepoint(mouse)):
-            app.hud._gear(dst, 620, 14, now, K.ACCENT)
+            app.hud._gear(c, 620, 15, now, K.GLASS_ACCENT)

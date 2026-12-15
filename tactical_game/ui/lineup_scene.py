@@ -14,11 +14,11 @@ from tactical_game.domain import Side, UnitType
 from tactical_game.state import MAX_UNITS, ai_lineup as pick_ai_lineup
 
 from . import constants as K
-from . import font
+from .canvas import Canvas
 from .gamedata import ATTACK_TEXT, MAX_HP, MOVE, NAMES, ROSTER
 
-DIM = K.TEXT_DIM
-TXT = K.TEXT
+DIM = K.GLASS_DIM
+TXT = K.GLASS_TEXT
 DIFFICULTIES = ("easy", "normal", "hard")
 SEED_DIGITS = 9
 
@@ -129,114 +129,106 @@ class LineupScene:
 
     # ---------------------------------------------------------------- drawing
     def draw(self, dst: pygame.Surface, now: float):
-        app, hud = self.app, self.app.hud
-        app.renderer.draw_backdrop(now)                         # the meadow behind the menu, slowly circling
+        self.app.renderer.draw_backdrop(now)                    # the meadow behind the menu, slowly circling
         dim = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)
         dim.fill((8, 14, 30, 120))
         dst.blit(dim, (0, 0))
+
+    def draw_ui(self, out: pygame.Surface, k: float, now: float):
+        app, hud = self.app, self.app.hud
+        c = Canvas(out, k)
         mouse = (int(app.mouse_logical[0]), int(app.mouse_logical[1])) if app.mouse_logical else None
-        hud.text(dst, "CHOOSE YOUR TEAM", K.LOGICAL_W // 2, 14, (255, 255, 255), 2, "midtop")
-        hud.text(dst, "GROUND ZERO", 10, 6, K.ACCENT)
-        hud.text(dst, f"PICK {MAX_UNITS} OF {len(ROSTER)}: THE FIRST YOU CLICK TAKES THE FIRST SPAWN SLOT", K.LOGICAL_W // 2, 38, DIM, anchor="midtop")
+        c.text("CHOOSE YOUR TEAM", K.LOGICAL_W / 2, 21, (255, 255, 255), 15, 700, "m", True)
+        c.text("GROUND ZERO", 12, 11, K.GLASS_ACCENT, 8, 700, "l", True)
+        c.text(f"PICK {MAX_UNITS} OF {len(ROSTER)}: THE FIRST YOU CLICK TAKES THE FIRST SPAWN SLOT", K.LOGICAL_W / 2, 42, (232, 240, 255), 7.4, 500, "m", True)
         for rect, unit_type in zip(self.card_rects, ROSTER):
-            self._card(dst, rect, unit_type, mouse, now)
-        self._ai_panel(dst)
-        self._seed_panel(dst, now)
-        self._difficulty_panel(dst, mouse)
-        self._start_button(dst, mouse)
+            self._card(c, rect, unit_type, mouse, now)
+        self._ai_panel(c)
+        self._seed_panel(c, now)
+        self._difficulty_panel(c, mouse)
+        self._start_button(c, mouse)
         age = now - self.message_t0
         if self.message and age < 3.0:
-            hud.text(dst, self.message, K.LOGICAL_W // 2, 296 + 36, K.ACCENT, anchor="midtop")
-        hud.text(dst, "1-5 pick units    RIGHT-CLICK or BACKSPACE undo    ENTER start    I pixel scaling    F11 fullscreen",
-                 K.LOGICAL_W // 2, 347, (200, 214, 245), anchor="midtop")
+            c.text(self.message, K.LOGICAL_W / 2, 338, K.GLASS_ACCENT, 8.5, 600, "m", True)
+        c.text("1-5 pick units    RIGHT-CLICK or BACKSPACE undo    ENTER start    I pixel scaling    F11 fullscreen",
+               K.LOGICAL_W / 2, 351, (232, 240, 255), 6.8, 500, "m", True)
 
-    def _card(self, dst, rect: pygame.Rect, unit_type: UnitType, mouse, now: float):
+    def _card(self, c: Canvas, rect: pygame.Rect, unit_type: UnitType, mouse, now: float):
         hud = self.app.hud
         picked = unit_type in self.picks
         hover = mouse is not None and rect.collidepoint(mouse)
         full = not picked and len(self.picks) >= MAX_UNITS
-        P = K.HUMAN
-        bg = (26, 38, 70) if picked else (22, 32, 58) if hover and not full else K.PANEL
-        pygame.draw.rect(dst, (0, 0, 6), rect.move(1, 1), border_radius=4)
-        pygame.draw.rect(dst, bg, rect, border_radius=4)
-        edge = K.HL_SELECT if picked else (110, 140, 210) if hover and not full else K.PANEL_EDGE
-        pygame.draw.rect(dst, edge, rect, 2 if picked else 1, border_radius=4)
-        plate = pygame.Rect(rect.x + 6, rect.y + 6, 44, 44)
-        pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
-        pygame.draw.rect(dst, P["deep"], plate, 1, border_radius=3)
-        icon = self.app.art.icon(unit_type, Side.HUMAN, 40)
+        fill = (30, 46, 48, 178) if (picked or hover) and not full else K.GLASS
+        c.glass(tuple(rect), fill, (255, 255, 255, 80) if hover and not full else K.GLASS_EDGE, K.GLASS_RADIUS)
+        if picked:
+            c.rrect((rect.x + .7, rect.y + .7, rect.w - 1.4, rect.h - 1.4), K.HL_SELECT, K.GLASS_RADIUS, 1.8)
+        hud.well(c, rect.x + 6, rect.y + 6, 44)
+        pic = self.app.art.icon(unit_type, Side.HUMAN, c.size(44))
         if full:
-            icon = icon.copy()
-            icon.set_alpha(110)
-        dst.blit(icon, (plate.x + 2, plate.y + 2 + (1 if picked and int(now * 3) % 2 else 0)))
-        hud.text(dst, str(ROSTER.index(unit_type) + 1), rect.right - 7, rect.y + 5, (92, 108, 150), anchor="topright")
-        hud.text(dst, NAMES[unit_type].upper(), rect.x + 56, rect.y + 10, (255, 255, 255) if picked else TXT)
-        hud.text(dst, f"HP {MAX_HP[unit_type]}", rect.x + 56, rect.y + 22, DIM)
-        hud.text(dst, f"MOVE {MOVE[unit_type]}", rect.x + 56, rect.y + 33, DIM)
-        pygame.draw.line(dst, K.PANEL_EDGE_DIM, (rect.x + 6, rect.y + 56), (rect.right - 7, rect.y + 56))
-        for i, line in enumerate(font.wrap(ATTACK_TEXT[unit_type], rect.w - 14)[:7]):
-            hud.text(dst, line, rect.x + 7, rect.y + 61 + i * 10, DIM)
+            pic = pic.copy()
+            pic.set_alpha(110)
+        c.image(pic, rect.x + 6, rect.y + 6 + (0.7 if picked and int(now * 3) % 2 else 0))
+        c.text(str(ROSTER.index(unit_type) + 1), rect.right - 8, rect.y + 10, DIM, 7.5, 500, "r")
+        c.text(NAMES[unit_type].upper(), rect.x + 56, rect.y + 14, (255, 255, 255) if picked else TXT, 9.5, 600)
+        c.text(f"HP {MAX_HP[unit_type]}", rect.x + 56, rect.y + 27, DIM, 7.8)
+        c.text(f"MOVE {MOVE[unit_type]}", rect.x + 56, rect.y + 38, DIM, 7.8)
+        c.line((rect.x + 8, rect.y + 58), (rect.right - 8, rect.y + 58), (255, 255, 255, 34), 0.7)
+        for i, line in enumerate(c.wrap(ATTACK_TEXT[unit_type], rect.w - 16, 7.8)[:7]):
+            c.text(line, rect.x + 8, rect.y + 67 + i * 10, DIM, 7.8)
         if picked:
             n = self.picks.index(unit_type) + 1
-            badge = (rect.x + 10, rect.bottom - 12)
-            pygame.draw.circle(dst, (24, 52, 108), badge, 8)
-            pygame.draw.circle(dst, K.HL_SELECT, badge, 8, 1)
-            hud.text(dst, str(n), badge[0], badge[1] - 3, (255, 255, 255), anchor="midtop")
-            hud.text(dst, f"SLOT {n}", rect.x + 24, rect.bottom - 15, K.HL_SELECT)
+            badge = (rect.x + 14, rect.bottom - 13)
+            c.circle(badge, 8, (24, 52, 108))
+            c.circle(badge, 8, K.HL_SELECT, 1)
+            c.text(str(n), badge[0], badge[1], (255, 255, 255), 8.5, 600, "m")
+            c.text(f"SLOT {n}", rect.x + 28, rect.bottom - 13, K.HL_SELECT, 8, 600)
 
-    def _ai_panel(self, dst):
+    def _ai_panel(self, c: Canvas):
         hud = self.app.hud
-        hud.panel(dst, tuple(RECT_AI), "AI TEAM", K.AI["main"])
+        hud.panel(c, tuple(RECT_AI), "AI TEAM", K.AI["main"])
         team = self.ai_team()
         for i, unit_type in enumerate(team):
             x = RECT_AI.x + 8 + i * 58
-            plate = pygame.Rect(x, RECT_AI.y + 20, 36, 36)
-            pygame.draw.rect(dst, (12, 18, 36), plate, border_radius=3)
-            pygame.draw.rect(dst, K.AI["deep"], plate, 1, border_radius=3)
-            dst.blit(self.app.art.icon(unit_type, Side.AI, 32), (plate.x + 2, plate.y + 2))
-            hud.text(dst, NAMES[unit_type][:3].upper(), plate.centerx, RECT_AI.y + 60, TXT, anchor="midtop")
+            hud.well(c, x, RECT_AI.y + 20, 36)
+            hud.icon(c, unit_type, Side.AI, x, RECT_AI.y + 20, 36)
+            c.text(NAMES[unit_type][:3].upper(), x + 18, RECT_AI.y + 63, TXT, 7.5, 600, "m")
         note = "Default team (no seed)." if self.seed is None else "Random team from the seed."
-        hud.text(dst, note, RECT_AI.x + 8, RECT_AI.y + 72, DIM)
+        c.text(note, RECT_AI.x + 8, RECT_AI.y + 74, DIM, 7.5)
 
-    def _seed_panel(self, dst, now: float):
+    def _seed_panel(self, c: Canvas, now: float):
         hud = self.app.hud
-        hud.panel(dst, tuple(RECT_SEED), "SEED")
+        hud.panel(c, tuple(RECT_SEED), "SEED")
         field = RECT_SEED_FIELD
-        pygame.draw.rect(dst, (10, 14, 28), field, border_radius=3)
-        pygame.draw.rect(dst, K.ACCENT if self.seed_focus else K.PANEL_EDGE, field, 1, border_radius=3)
+        c.rrect(tuple(field), (0, 0, 0, 90), 5)
+        c.rrect(tuple(field), K.GLASS_ACCENT if self.seed_focus else (255, 255, 255, 50), 5, 0.9)
         shown = self.seed_text or "none"
-        hud.text(dst, shown, field.x + 5, field.y + 5, TXT if self.seed_text else (90, 100, 130))
+        c.text(shown, field.x + 6, field.centery, TXT if self.seed_text else (128, 142, 132), 8, 600)
         if self.seed_focus and int(now * 2) % 2 == 0:
-            cx = field.x + 5 + (font.text_width(self.seed_text) if self.seed_text else 0)
-            pygame.draw.rect(dst, K.ACCENT, (cx + 1, field.y + 3, 1, 9))
+            cx = field.x + 6 + (c.width(self.seed_text, 8, 600) if self.seed_text else 0)
+            c.rrect((cx + 1.5, field.y + 3, 1, field.h - 6), K.GLASS_ACCENT, 0.5)
         btn = RECT_SEED_RANDOM
         mouse = self.app.mouse_logical
         hover = mouse is not None and btn.collidepoint((int(mouse[0]), int(mouse[1])))
-        pygame.draw.rect(dst, (36, 52, 96) if hover else (26, 38, 72), btn, border_radius=3)
-        pygame.draw.rect(dst, K.ACCENT if hover else K.PANEL_EDGE, btn, 1, border_radius=3)
-        hud.text(dst, "RANDOM", btn.centerx, btn.y + 5, TXT, anchor="midtop")
-        for i, line in enumerate(font.wrap("The seed fixes the AI team and the airstrike luck, so a match can be replayed. Click the box and type digits.", RECT_SEED.w - 16)[:4]):
-            hud.text(dst, line, RECT_SEED.x + 8, RECT_SEED.y + 44 + i * 9, DIM)
+        hud.pill_button(c, tuple(btn), "RANDOM", hover)
+        for i, line in enumerate(c.wrap("The seed fixes the AI team and the airstrike luck, so a match can be replayed. Click the box and type digits.", RECT_SEED.w - 16, 7.4)[:4]):
+            c.text(line, RECT_SEED.x + 8, RECT_SEED.y + 49 + i * 9, DIM, 7.4)
 
-    def _difficulty_panel(self, dst, mouse):
+    def _difficulty_panel(self, c: Canvas, mouse):
         hud = self.app.hud
-        hud.panel(dst, tuple(RECT_DIFF), "DIFFICULTY")
+        hud.panel(c, tuple(RECT_DIFF), "DIFFICULTY")
         for rect, name in zip(self.diff_rects, DIFFICULTIES):
             on = self.difficulty == name
             hover = mouse is not None and rect.collidepoint(mouse)
-            pygame.draw.rect(dst, (40, 60, 110) if on else (36, 52, 96) if hover else (26, 38, 72), rect, border_radius=3)
-            pygame.draw.rect(dst, K.HL_SELECT if on else K.ACCENT if hover else K.PANEL_EDGE, rect, 2 if on else 1, border_radius=3)
-            hud.text(dst, name.upper(), rect.centerx, rect.y + 6, (255, 255, 255) if on else TXT, anchor="midtop")
-        for i, line in enumerate(font.wrap("Search depth: easy 1, normal 2, hard 3 actions ahead.", RECT_DIFF.w - 16)[:4]):
-            hud.text(dst, line, RECT_DIFF.x + 8, RECT_DIFF.y + 46 + i * 9, DIM)
+            c.glass(tuple(rect), (60, 90, 70, 200) if on else (30, 48, 50, 190) if hover else (22, 34, 36, 150),
+                    K.HL_SELECT if on else (255, 255, 255, 80) if hover else K.GLASS_EDGE, rect.h / 2, False)
+            c.text(name.upper(), rect.centerx, rect.centery, (255, 255, 255) if on else TXT, 7.8, 600, "m")
+        for i, line in enumerate(c.wrap("Search depth: easy 1, normal 2, hard 3 actions ahead.", RECT_DIFF.w - 16, 7.4)[:4]):
+            c.text(line, RECT_DIFF.x + 8, RECT_DIFF.y + 51 + i * 9, DIM, 7.4)
 
-    def _start_button(self, dst, mouse):
-        hud = self.app.hud
+    def _start_button(self, c: Canvas, mouse):
         rect = RECT_START
         hover = self.ready and mouse is not None and rect.collidepoint(mouse)
-        base = (36, 96, 60) if hover else (28, 72, 48) if self.ready else (22, 28, 44)
-        pygame.draw.rect(dst, (0, 0, 6), rect.move(1, 1), border_radius=4)
-        pygame.draw.rect(dst, base, rect, border_radius=4)
-        pygame.draw.rect(dst, (150, 240, 170) if hover else (96, 190, 120) if self.ready else K.PANEL_EDGE_DIM, rect, 1, border_radius=4)
+        fill = (52, 130, 84, 235) if hover else (42, 104, 68, 220) if self.ready else (22, 30, 32, 130)
+        c.glass(tuple(rect), fill, (170, 245, 190, 150) if hover else (120, 200, 140, 110) if self.ready else K.GLASS_EDGE, rect.h / 2)
         label = "START MATCH" if self.ready else f"PICK {MAX_UNITS - len(self.picks)} MORE"
-        hud.text(dst, label, rect.centerx, rect.y + 9, (255, 255, 255) if self.ready else (90, 100, 130), anchor="midtop")
+        c.text(label, rect.centerx, rect.centery, (255, 255, 255) if self.ready else (130, 144, 134), 9, 700, "m")

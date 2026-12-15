@@ -18,6 +18,10 @@ CAM_PX_PER_TILE = 34.0
 CAM_CX, CAM_CY = 320.0, 122.0
 VIEW_SECONDS = 0.95      # about how long the change-view glide takes
 
+# The interface layer (panels and text) is drawn at the window's own size, but never bigger than this many pixels per
+# logical pixel (2.5 = 1600x900): above that it is enlarged a little, which costs less than drawing it bigger.
+UI_MAX_SCALE = 2.5
+
 # Layout rectangles (x, y, w, h) from Section 7.3.
 RECT_TOPBAR = (0, 0, 640, 28)
 RECT_LEFT = (6, 36, 118, 170)
@@ -38,6 +42,17 @@ PANEL_EDGE_DIM = (38, 52, 86)
 TEXT = (226, 233, 247)
 TEXT_DIM = (140, 155, 186)
 ACCENT = (255, 205, 90)
+
+# Soft glass interface (canvas.py, hud.py): translucent dark-green panels, white hairlines, cream text, Fredoka font.
+GLASS = (22, 34, 36, 153)               # panel fill, 60 % opaque
+GLASS_EDGE = (255, 255, 255, 41)        # hairline round every panel
+GLASS_SHADOW = (10, 8, 6)
+GLASS_WELL = (0, 0, 0, 71)              # the dark square behind an icon, the key badge on a button
+GLASS_EMPTY = (255, 255, 255, 43)       # the empty part of a bar
+GLASS_TEXT = (245, 248, 240)
+GLASS_DIM = (196, 210, 196)
+GLASS_ACCENT = (255, 214, 110)
+GLASS_RADIUS = 12
 
 HUMAN = {"main": (70, 136, 226), "dark": (38, 86, 168), "light": (140, 190, 255), "deep": (24, 52, 108)}
 AI = {"main": (222, 80, 72), "dark": (160, 48, 46), "light": (255, 150, 136), "deep": (98, 28, 30)}

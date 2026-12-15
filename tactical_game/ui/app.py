@@ -24,6 +24,7 @@ from . import constants as K
 from .art import Art
 from .assets import ASSET_DIR, AssetManager
 from .gamedata import LETTERS
+from .canvas import reset as canvas_reset
 from .hud import Hud
 from .lineup_scene import LineupScene
 from .match_scene import MatchScene
@@ -55,6 +56,7 @@ class App:
             import ctypes
             ctypes.windll.user32.SetProcessDPIAware()
         pygame.init()
+        canvas_reset()
         self._brand()                                                # before set_mode, or the pygame snake shows
         self.size = (K.LOGICAL_W * scale, K.LOGICAL_H * scale)
         self.gpu = self._open_gpu(graphics)                          # None: draw with the CPU
@@ -62,7 +64,8 @@ class App:
             self.window = pygame.display.set_mode(self.size, pygame.RESIZABLE)
         else:
             self.window = self.gpu.surface
-        self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)     # HUD and overlays (transparent)
+        self.logical = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)     # board overlays (transparent)
+        self._ui = None                                                                # panels and text, see draw_ui
         self.world_surface = None             # the 3D picture behind it (set by the match scene each frame)
         self.clock = pygame.time.Clock()
         self.integer_scale = self.gpu is None                        # the GPU picture fills the window at any size
@@ -136,12 +139,14 @@ class App:
 
     def _splash(self):
         """Something to look at while the island is built (a second or two)."""
-        from . import font
+        from .canvas import Canvas
         picture = pygame.Surface((K.LOGICAL_W, K.LOGICAL_H), pygame.SRCALPHA)
-        font.draw(picture, "LOADING...", (K.LOGICAL_W // 2, K.LOGICAL_H // 2 - 4), (255, 255, 255), anchor="midtop")
+
+        def words(out, k, now):
+            Canvas(out, k).text("Loading...", K.LOGICAL_W / 2, K.LOGICAL_H / 2, (255, 255, 255), 11, 600, "m")
         pygame.event.pump()
         size = pygame.display.get_window_size()
-        self.gpu.compose(self.gpu.ctx.screen, size, compute_viewport(*size, False), None, picture, None, 0.0)
+        self.gpu.compose(self.gpu.ctx.screen, size, compute_viewport(*size, False), None, picture, None, 0.0, words)
         pygame.display.flip()
 
     # ---------------------------------------------------------------- scenes
@@ -265,7 +270,8 @@ class App:
         if self.gpu:
             board = self.renderer if self.world_surface is not None else None
             return self.gpu.capture((w, h), compute_viewport(w, h, False), board, self.logical,
-                                    getattr(self.scene, "draw_top", None), self.now())
+                                    getattr(self.scene, "draw_top", None), self.now(),
+                                    getattr(self.scene, "draw_ui", None))
         out = pygame.Surface((w, h))
         if self.world_surface is not None:
             ws = self.world_surface
@@ -286,13 +292,20 @@ class App:
         if draw_top is not None:                          # the logo: drawn at this size, so it stays sharp
             draw_top(out, w / K.LOGICAL_W, self.now())
         out.blit(over, (0, 0))
+        draw_ui = getattr(self.scene, "draw_ui", None)
+        if draw_ui is not None:                           # the panels and text: drawn at this size too
+            if self._ui is None or self._ui.get_size() != (w, h):
+                self._ui = pygame.Surface((w, h), pygame.SRCALPHA)
+            self._ui.fill((0, 0, 0, 0))
+            draw_ui(self._ui, w / K.LOGICAL_W, self.now())
+            out.blit(self._ui, (0, 0))
         return out
 
     def present(self):
         if self.gpu:
             board = self.renderer if self.world_surface is not None else None
             self.gpu.compose(self.gpu.ctx.screen, self.window_size(), self.viewport, board, self.logical,
-                             getattr(self.scene, "draw_top", None), self.now())
+                             getattr(self.scene, "draw_top", None), self.now(), getattr(self.scene, "draw_ui", None))
             pygame.display.flip()
             return
         vp = self.viewport
@@ -328,6 +341,7 @@ class App:
             self.clock.tick(K.FPS)
         if hasattr(self.scene, "close"):
             self.scene.close()
+        canvas_reset()
         pygame.quit()
 
     # ---------------------------------------------------------------- headless screenshot (for README and tests)

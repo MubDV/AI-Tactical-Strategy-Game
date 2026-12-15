@@ -16,7 +16,6 @@ import pygame
 from tactical_game.domain import ActionKind, Side, UnitType
 
 from .. import constants as K
-from .. import font
 from .. import projection as P
 from ..art import team_palette
 from ..camera import Camera
@@ -487,30 +486,6 @@ class GpuBoard(BoardRenderer):
 
         # ------------------------------------------------ overlays (logical resolution)
         self._boxes(state, view, now, cam)
-        self._capture_pips(dst, state)
-        for u in state.units:
-            self._hp_bar(dst, u, view, now)
-        for uid, dmg in self._aim_dmg.items():
-            u = state.unit(uid)
-            if u is None:
-                continue
-            x, y = P.grid_to_screen(u.pos.row, u.pos.col)
-            col = K.HL_DANGER if u.side == Side.HUMAN else (255, 214, 120)
-            label = font.render(f"-{dmg:.1f}", col, 1, (0, 0, 0))
-            r = label.get_rect(midtop=(int(x), int(y) + 8))
-            pygame.draw.rect(dst, (8, 10, 20, 210), r.inflate(8, 4), border_radius=5)
-            dst.blit(label, r)
-        for t in view.texts:
-            k = (now - t.t0) / t.life
-            if k < 0.0:
-                continue
-            x, y = t.pos
-            y -= 18 * (1 - (1 - k) ** 2)
-            s = font.render(t.text, t.color, 2, (0, 0, 0))
-            if k > 0.6:
-                s = s.copy()
-                s.set_alpha(int(255 * (1 - (k - 0.6) / 0.4)))
-            dst.blit(s, s.get_rect(midbottom=(int(x), int(y))))
 
     def _boxes(self, state, view, now, cam):
         """Each unit's screen box, so it can be clicked on its body as well as on its tile."""
@@ -531,39 +506,6 @@ class GpuBoard(BoardRenderer):
         x, y, z = self._placed(u, view, now)
         px, py, _ = P.CAM.project((x, y, max(0.0, z) + self.stage.head[u.unit_type]))
         return float(px[0]), float(py[0])
-
-    def _hp_bar(self, dst, u, view, now):
-        b = self._burrow.get(u.id)
-        if b and u.id in view.slides:
-            return                                             # under the ground
-        cx, ty = self.head_screen(u, view, now)
-        cx, top = int(round(cx)), int(round(ty)) - 4
-        hov = view.hover is not None and view.hover == cell_of(u.pos) and u.id not in view.slides
-        sel = view.selected == u.id
-        w, h = 20, 3
-        x = cx - w // 2 + 3
-        mx = MAX_HP[u.unit_type]
-        frac = max(0.0, min(1.0, u.hp / mx))
-        pal = team_palette(u.side)
-        pygame.draw.rect(dst, (10, 12, 22, 180), (x - 7, top - 1, w + 9, h + 2), border_radius=2)
-        pygame.draw.rect(dst, pal["light"], (x - 5, top, 3, h))
-        fill = max(1, int(round(w * frac))) if u.hp > 0 else 0
-        col = hp_color(frac)
-        pygame.draw.rect(dst, (52, 58, 80, 220), (x, top, w, h), border_radius=2)
-        if fill:
-            pygame.draw.rect(dst, col, (x, top, fill, h), border_radius=2)
-            pygame.draw.line(dst, tuple(min(255, v + 80) for v in col), (x, top), (x + fill - 1, top))
-        if mx <= 12:
-            for i in range(1, mx):
-                dx = int(round(w * i / mx))
-                if 0 < dx < w:
-                    pygame.draw.line(dst, (10, 12, 22, 180), (x + dx, top + 1), (x + dx, top + h - 1), 1)
-        if hov or sel:
-            font.draw(dst, f"{u.hp}/{mx}", (cx, top - 10), (255, 255, 255), shadow=(0, 0, 0), anchor="midtop")
-        if sel:
-            by = int(top - 21 + round(math.sin(now * 6.0) * 2))
-            pygame.draw.polygon(dst, (10, 12, 24), [(cx - 6, by - 1), (cx + 6, by - 1), (cx, by + 7)])
-            pygame.draw.polygon(dst, K.HL_SELECT, [(cx - 4, by), (cx + 4, by), (cx, by + 5)])
 
     def draw_backdrop(self, now, zoom=0.62, centre=None):
         """The menus: the bare island seen from a slowly circling camera."""
@@ -604,6 +546,7 @@ class GpuWindow:
         self.q_top, self.q_hud = ctx.vertex_array(self.p_top, []), ctx.vertex_array(self.p_hud, [])
         self._tex = {}
         self._layer = None
+        self._ui = None
 
     def _texture(self, name, surf):
         size = surf.get_size()
@@ -623,10 +566,19 @@ class GpuWindow:
         prog["u_rect"].value = (-1 + 2 * x / w, 1 - 2 * (y + rh) / h, 2 * rw / w, 2 * rh / h)
         quad.render(moderngl.TRIANGLE_STRIP, vertices=4)
 
-    def compose(self, target, size, viewport, board, logical, draw_top, now):
+    def compose(self, target, size, viewport, board, logical, draw_top, now, draw_ui=None):
         """The whole picture into `target` (the window, or an off-screen buffer for a screenshot)."""
         ctx, vp = self.ctx, viewport
         size = (max(1, size[0]), max(1, size[1]))            # a minimised window can report nothing
+        ui = None
+        if draw_ui is not None:                              # the panels and text, drawn at the window's own size. First,
+            k = max(1.0, min(K.UI_MAX_SCALE, vp.scale))      # because making a missing unit picture renders off screen
+            want = (max(1, round(K.LOGICAL_W * k)), max(1, round(K.LOGICAL_H * k)))
+            if self._ui is None or self._ui.get_size() != want:
+                self._ui = pygame.Surface(want, pygame.SRCALPHA)
+            self._ui.fill((0, 0, 0, 0))
+            draw_ui(self._ui, want[0] / K.LOGICAL_W, now)
+            ui = self._ui
         target.viewport = (0, 0, *size)
         if board is not None:
             board.render_into(target, size, (vp.x, vp.y, vp.scale), now)
@@ -651,14 +603,18 @@ class GpuWindow:
         tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.p_hud["u_scale"].value = float(vp.scale)
         self._lay(self.p_hud, self.q_hud, tex, size, (vp.x, vp.y, vp.w, vp.h))
+        if ui is not None:
+            tex = self._texture("ui", ui)
+            tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            self._lay(self.p_top, self.q_top, tex, size, (vp.x, vp.y, vp.w, vp.h))
         ctx.disable(moderngl.BLEND)
 
-    def capture(self, size, viewport, board, logical, draw_top, now):
+    def capture(self, size, viewport, board, logical, draw_top, now, draw_ui=None):
         """The picture at `size`, as a pygame surface."""
         ctx = self.ctx
         buf = ctx.renderbuffer(size, 3)
         fbo = ctx.framebuffer([buf])
-        self.compose(fbo, size, viewport, board, logical, draw_top, now)
+        self.compose(fbo, size, viewport, board, logical, draw_top, now, draw_ui)
         pic = pygame.image.frombuffer(fbo.read(components=3), size, "RGB")
         pic = pygame.transform.flip(pic, False, True)
         fbo.release()

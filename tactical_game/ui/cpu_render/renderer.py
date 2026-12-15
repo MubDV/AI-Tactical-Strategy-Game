@@ -20,7 +20,6 @@ from tactical_game.domain import ActionKind, Direction, Side, Unit, UnitType
 from tactical_game.state import GameState
 
 from .. import constants as K
-from .. import font
 from . import look as L
 from . import models as M
 from .. import projection as P
@@ -318,66 +317,11 @@ class BoardRenderer:
         if opts:
             for cell in opts.attacks:
                 self._reticle(dst, cell, now)
-        self._capture_pips(dst, state)
         self._trails(dst, view, now)
-        for u in state.units:
-            self._hp_bar(dst, u, view, now)
-        for uid, dmg in self._aim_dmg.items():
-            u = state.unit(uid)
-            if u is None:
-                continue
-            x, y = P.grid_to_screen(u.pos.row, u.pos.col)
-            col = K.HL_DANGER if u.side == Side.HUMAN else (255, 214, 120)
-            label = font.render(f"-{dmg:.1f}", col, 1, (0, 0, 0))
-            r = label.get_rect(midtop=(int(x), int(y) + 8))
-            pill = new_surface(r.w + 4, r.h + 2)
-            pill.fill((8, 10, 20, 200))
-            dst.blit(pill, (r.x - 2, r.y - 1))
-            dst.blit(label, r)
-        for t in view.texts:
-            k = (now - t.t0) / t.life
-            x, y = t.pos
-            y -= 16 * (1 - (1 - k) ** 2)
-            s = font.render(t.text, t.color, 2, (0, 0, 0))
-            if k > 0.6:
-                s = s.copy()
-                s.set_alpha(int(255 * (1 - (k - 0.6) / 0.4)))
-            dst.blit(s, s.get_rect(midbottom=(int(x), int(y))))
 
     def head_screen(self, u: Unit, view: View, now: float) -> Tuple[float, float]:
         pos = self.unit_pos(u, view, now)
         return P.grid_to_screen(pos[0], pos[1], HEAD[u.unit_type] + 0.1)
-
-    def _hp_bar(self, dst, u: Unit, view: View, now: float):
-        cx, ty = self.head_screen(u, view, now)
-        cx, top = int(round(cx)), int(round(ty))
-        hov = view.hover is not None and view.hover == cell_of(u.pos) and u.id not in view.slides
-        sel = view.selected == u.id
-        w, h = 22, 5
-        x = cx - w // 2
-        mx = MAX_HP[u.unit_type]
-        frac = max(0.0, min(1.0, u.hp / mx))
-        Pal = team_palette(u.side)
-        pygame.draw.rect(dst, (8, 10, 20), (x - 1, top - 1, w + 2, h + 2))
-        pygame.draw.rect(dst, (38, 44, 66), (x, top, w, h))
-        fill = max(1, int(round(w * frac))) if u.hp > 0 else 0
-        col = hp_color(frac)
-        if fill:
-            pygame.draw.rect(dst, col, (x, top, fill, h))
-            pygame.draw.rect(dst, (255, 255, 255), (x, top, fill, 1))
-            pygame.draw.rect(dst, tuple(int(v * 0.6) for v in col), (x, top + h - 1, fill, 1))
-        pygame.draw.rect(dst, Pal["main"], (x - 3, top - 1, 2, h + 2))
-        if mx <= 12:
-            for i in range(1, mx):
-                dx = int(round(w * i / mx))
-                if 0 < dx < w:
-                    pygame.draw.line(dst, (8, 10, 20), (x + dx, top), (x + dx, top + h - 1), 1)
-        if hov or sel:
-            font.draw(dst, f"{u.hp}/{mx}", (cx, top - 9), (255, 255, 255), shadow=(0, 0, 0), anchor="midtop")
-        if sel:
-            by = int(top - 12 + round(math.sin(now * 6.0) * 2))
-            pygame.draw.polygon(dst, (10, 12, 24), [(cx - 5, by - 1), (cx + 5, by - 1), (cx, by + 6)])
-            pygame.draw.polygon(dst, K.HL_SELECT, [(cx - 4, by), (cx + 4, by), (cx, by + 4)])
 
     def _aim_preview(self, state: GameState, view: View):
         """While aiming and hovering a legal centre: (ids of friendly units inside the 3x3 area, {unit id: expected damage})."""
@@ -419,26 +363,3 @@ class BoardRenderer:
         for dy in (-1, 1):
             pygame.draw.line(dst, col, (cx, cy + dy * (g // 2 + int(2 * r))), (cx, cy + dy * (g // 2 + int(5 * r))), 1)
         pygame.draw.circle(dst, col, (cx, cy), 1)
-
-    def _capture_pips(self, dst, state: GameState):
-        """Three pips beside each base that fill as the hold count rises (spec 7.6)."""
-        for side in (Side.HUMAN, Side.AI):
-            base = BASES[side]
-            holder = Side.AI if side == Side.HUMAN else Side.HUMAN
-            hold = state.capture_progress[0 if holder == Side.HUMAN else 1]
-            done = state.base_captured[0 if holder == Side.HUMAN else 1]
-            if self.gpu and not (hold or done):
-                continue
-            cx, cy = P.grid_to_screen(*base, 0.0)
-            r = max(0.7, P.CAM.tile_px(*base) / 48.0)
-            Pal = team_palette(holder)
-            x0, y0 = int(cx) - 14, int(cy + 15 * r)
-            pill = pygame.Rect(x0 - 3, y0 - 3, 34, 10)
-            pygame.draw.rect(dst, (12, 18, 38), pill, border_radius=3)
-            pygame.draw.rect(dst, Pal["deep"] if not done else (150, 120, 40), pill, 1, border_radius=3)
-            for k in range(3):
-                filled = done or k < hold
-                col = (255, 214, 84) if done else Pal["main"]
-                pygame.draw.rect(dst, col if filled else (36, 44, 70), (x0 + k * 10, y0, 9, 4))
-                if filled:
-                    pygame.draw.rect(dst, Pal["light"] if not done else (255, 244, 180), (x0 + k * 10, y0, 9, 1))

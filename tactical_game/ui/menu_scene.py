@@ -16,6 +16,7 @@ from tactical_game.domain import Side, UnitType
 from . import constants as K
 from .assets import ASSET_DIR
 from .camera import Camera
+from .canvas import Canvas
 from .lineup_scene import LineupScene
 
 LOAD_SECONDS = 2.4
@@ -90,8 +91,7 @@ class LoadingScene(_Scene):
 
     def __init__(self, app, logo: Logo = None):
         super().__init__(app, logo)
-        side_view = getattr(app.renderer, "side_view", self._side_view)
-        self.tank = side_view(UnitType.TANK, 76)
+        self._tank_px = {}                                  # the tank picture at each size it is asked for
 
     @staticmethod
     def _side_view(utype: UnitType, size: int) -> pygame.Surface:
@@ -119,23 +119,31 @@ class LoadingScene(_Scene):
 
     def draw(self, dst: pygame.Surface, now: float):
         self._tick(now)
-        hud = self.app.hud
+        if self.age >= LOAD_SECONDS + 0.15:
+            self.done()
+
+    def draw_ui(self, out: pygame.Surface, k: float, now: float):
+        c = Canvas(out, k)
         p = max(0.0, min(1.0, self.age / LOAD_SECONDS))
         fill = p * p * (3 - 2 * p)
         bar = pygame.Rect(140, 196, 360, 10)
-        pygame.draw.rect(dst, (22, 30, 52), bar, border_radius=5)
-        pygame.draw.rect(dst, K.ACCENT, (bar.x, bar.y, max(8, int(bar.w * fill)), bar.h), border_radius=5)
-        pygame.draw.rect(dst, K.PANEL_EDGE, bar, 1, border_radius=5)
-        x = bar.x + int(bar.w * fill)
+        c.rrect(tuple(bar), (0, 0, 0, 110), 5)
+        c.rrect((bar.x, bar.y, max(10, bar.w * fill), bar.h), K.GLASS_ACCENT, 5)
+        c.rrect(tuple(bar), (255, 255, 255, 60), 5, 0.8)
+        x = bar.x + bar.w * fill
         for i in range(4):                                              # dust kicked up behind the tracks
             f = (self.age * 2.4 + i * 0.25) % 1.0
-            pygame.draw.circle(dst, (150, 128, 100, int(150 * (1 - f))), (int(x - 30 - 24 * f), int(bar.y - 4 - 7 * f)), int(2 + 3 * f))
-        bounce = 1 if int(self.age * 12) % 2 and p < 1.0 else 0
-        dst.blit(self.tank, (x - self.tank.get_width() // 2, bar.y - self.tank.get_height() * 3 // 4 - bounce))
-        dots = "." * (1 + int(self.age * 3) % 3)
-        hud.text(dst, "LOADING" + dots, 320, 216, (255, 255, 255), anchor="midtop")
-        if self.age >= LOAD_SECONDS + 0.15:
-            self.done()
+            c.circle((x - 30 - 24 * f, bar.y - 4 - 7 * f), 2 + 3 * f, (150, 128, 100, int(150 * (1 - f))))
+        bounce = 0.8 if int(self.age * 12) % 2 and p < 1.0 else 0
+        c.image(self._tank_for(c), x - 38, bar.y - 57 - bounce)
+        c.text("LOADING" + "." * (1 + int(self.age * 3) % 3), 320, 220, (255, 255, 255), 9, 600, "m", True)
+
+    def _tank_for(self, c: Canvas) -> pygame.Surface:
+        size = c.size(76)
+        if self._tank_px.get(size) is None:
+            side_view = getattr(self.app.renderer, "side_view", self._side_view)
+            self._tank_px[size] = side_view(UnitType.TANK, size)
+        return self._tank_px[size]
 
 
 class MenuScene(_Scene):
@@ -193,16 +201,23 @@ class MenuScene(_Scene):
                 continue
             hover = mouse is not None and rect.collidepoint(mouse)
             self.grow[i] += ((1.0 if hover else 0.0) - self.grow[i]) * min(1.0, dt * 14.0)
-            r = rect.inflate(int(18 * self.grow[i]), int(4 * self.grow[i])).move(0, int((1 - p) * 130))
+
+    def draw_ui(self, out: pygame.Surface, k: float, now: float):
+        c = Canvas(out, k)
+        for i, (label, rect) in enumerate(self.buttons()):
+            p = _ease_out((self.age - HIT - 0.15 - 0.12 * i) / 0.45)
+            if p <= 0.0:
+                continue
+            g = self.grow[i]
+            r = rect.inflate(18 * g, 4 * g).move(0, (1 - p) * 130)
             play = label == "PLAY"
-            base = ((36, 96, 60) if hover else (28, 72, 48)) if play else ((36, 52, 96) if hover else (22, 32, 58))
-            edge = ((150, 240, 170) if hover else (96, 190, 120)) if play else (K.ACCENT if hover else K.PANEL_EDGE)
-            pygame.draw.rect(dst, (0, 0, 6), r.move(2, 2), border_radius=5)
-            pygame.draw.rect(dst, base, r, border_radius=5)
-            pygame.draw.rect(dst, edge, r, 2 if hover else 1, border_radius=5)
-            hud.text(dst, label, r.centerx, r.centery - 7, (255, 255, 255), 2, "midtop")
+            hover = g > 0.5
+            fill = ((52, 130, 84, 235) if hover else (42, 104, 68, 220)) if play else ((30, 48, 50, 200) if hover else (22, 34, 36, 178))
+            edge = ((170, 245, 190, 170) if hover else (120, 200, 140, 120)) if play else ((255, 255, 255, 100) if hover else K.GLASS_EDGE)
+            c.glass(tuple(r), fill, edge, r.h / 2)
+            c.text(label, r.centerx, r.centery, (255, 255, 255), 13, 700, "m")
         if self.age > HIT + 0.6:
-            hud.text(dst, "ENTER play    F11 fullscreen", 320, 345, (255, 255, 255), anchor="midtop")
+            c.text("ENTER play    F11 fullscreen", 320, 347, (255, 255, 255), 7.8, 500, "m", True)
 
     def draw_top(self, out: pygame.Surface, k: float, now: float):
         """The logo and its dust, drawn on the finished world picture at `k` window pixels per logical pixel."""

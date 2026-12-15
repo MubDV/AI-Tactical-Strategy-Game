@@ -68,7 +68,15 @@
     {
       "id": "font",
       "kind": "font",
-      "what": "5x7 pixel font used for every piece of text",
+      "what": "Fredoka (Medium, SemiBold, Bold) for the text in the panels, buttons, menus and over the board",
+      "file": "fonts/Fredoka-Medium.ttf",
+      "source": "Fredoka, copyright The Fredoka Project Authors (github.com/hafontia/Fredoka-One); the three .ttf files in ui/assets/fonts were converted from the free web font files",
+      "licence": "SIL Open Font License 1.1 (ui/assets/fonts/OFL.txt): free to use and ship, with the licence text included"
+    },
+    {
+      "id": "pixel_font",
+      "kind": "font",
+      "what": "5x7 pixel font used for the debug overlay and as the fallback if the font files are missing",
       "file": null,
       "source": "original glyph table (ui/font.py)",
       "licence": "original work by the team, no third-party material"

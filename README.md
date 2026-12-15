@@ -109,10 +109,12 @@ tactical_game/
     gamedata.py        the only place that converts Position <-> (row, col) and reads numbers from config
     art.py             HUD highlight swatches and the unit icons (rendered from the 3D models)
     art_terrain.py     48x24 terrain swatches for the HUD legend and the plain menu backdrop
-    font.py            built-in 5x7 pixel font (no font file, no licence)
+    font.py            built-in 5x7 pixel font (debug overlay and fallback only)
+    canvas.py          sharp drawing for the interface layer: soft panels, pills, rings and Fredoka text (fonts in assets/fonts, OFL licence)
+    board_ui.py        health tags, selection marker, capture pips and floating numbers over the board
     gfx.py             colour maths and outline helpers
     cpu_render/        the board drawn on the processor (pygame + numpy): what the game uses
-      renderer.py      draws the 3D picture (props and units sorted together), ground highlights and shadows, HP bars, floating text
+      renderer.py      draws the 3D picture (props and units sorted together), ground highlights and shadows
       world.py         the island scene: checkered lawn, props on the board, scenery and islets, sky, shadows, flowers, draw layers
       scene3d.py       the small software 3D renderer: lighting, back-face culling, depth sorting, polygon fill
       models.py        the low-poly 3D models: pines, trees, bushes, boulders, cabins with flags, the five units

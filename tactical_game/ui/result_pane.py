@@ -9,18 +9,17 @@ from tactical_game.domain import GameResult, Side
 from tactical_game.state import GameState
 
 from . import constants as K
-from . import font
+from .canvas import Canvas
 from .controller import result_text
-from .gfx import new_surface
 from .hud import Button, Hud
 
 PANEL = pygame.Rect(170, 78, 300, 172)
-HEAD_COLOR = {Side.HUMAN: (140, 235, 160), Side.AI: (255, 150, 136), None: (255, 214, 84)}
+HEAD_COLOR = {Side.HUMAN: (140, 235, 160), Side.AI: (255, 150, 136), None: (255, 214, 110)}
 
 
 class ResultPane:
     def __init__(self):
-        self._shade = None
+        pass
 
     def buttons(self) -> List[Button]:
         y = PANEL.bottom - 38
@@ -36,18 +35,16 @@ class ResultPane:
         return None
 
     def draw(self, dst, hud: Hud, result: GameResult, state: GameState, mouse, pressed: bool, now: float):
-        if self._shade is None:
-            self._shade = new_surface(K.LOGICAL_W, K.LOGICAL_H)
-            self._shade.fill((4, 6, 14, 150))
-        dst.blit(self._shade, (0, 0))
-        accent = K.HUMAN["main"] if result.winner == Side.HUMAN else K.AI["main"] if result.winner == Side.AI else K.ACCENT
-        hud.panel(dst, tuple(PANEL), "MATCH OVER", accent)
+        c = Canvas.of(dst)
+        c.dim((4, 6, 14, 150))
+        accent = K.HUMAN["main"] if result.winner == Side.HUMAN else K.AI["main"] if result.winner == Side.AI else K.GLASS_ACCENT
+        hud.panel(c, tuple(PANEL), "MATCH OVER", accent, radius=14)
         head, reason = result_text(result)
         cx = PANEL.centerx
-        hud.text(dst, head, cx, PANEL.y + 26, HEAD_COLOR[result.winner], scale=3, anchor="midtop")
-        for i, line in enumerate(font.wrap(reason, PANEL.w - 40)):
-            hud.text(dst, line, cx, PANEL.y + 62 + i * 10, K.TEXT, anchor="midtop")
+        c.text(head, cx, PANEL.y + 34, HEAD_COLOR[result.winner], 22, 700, "m", True)
+        for i, line in enumerate(c.wrap(reason, PANEL.w - 40, 8)):
+            c.text(line, cx, PANEL.y + 62 + i * 10, K.GLASS_TEXT, 8, 500, "m")
         pts = state.points
-        hud.text(dst, f"FINAL SCORE   YOU {pts[0]}   AI {pts[1]}", cx, PANEL.y + 92, K.TEXT, anchor="midtop")
-        hud.text(dst, f"ACTIONS PLAYED  {state.ply}", cx, PANEL.y + 106, K.TEXT_DIM, anchor="midtop")
-        hud.draw_buttons(dst, self.buttons(), mouse, pressed)
+        c.text(f"FINAL SCORE   YOU {pts[0]}   AI {pts[1]}", cx, PANEL.y + 96, K.GLASS_TEXT, 8.5, 600, "m")
+        c.text(f"ACTIONS PLAYED  {state.ply}", cx, PANEL.y + 110, K.GLASS_DIM, 7.5, 500, "m")
+        hud.draw_buttons(c, self.buttons(), mouse, pressed)
